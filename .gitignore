@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+*.tif
+*.tiff
+*.jpg
+*.jpeg
+*.png
+*.zip
+*.csv
+*.txt
+settings.json

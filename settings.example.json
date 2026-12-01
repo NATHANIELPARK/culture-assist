@@ -1,0 +1,16 @@
+{
+  "target_low": 0.6,
+  "target_high": 0.8,
+  "cycle_single": 7,
+  "cycle_clump": 5,
+  "min_images": 2,
+  "spread_warn": 0.2,
+  "eye_offset": 0.0,
+  "step_min": 0.5,
+  "step_max": 3.0,
+  "density_min": 10000.0,
+  "density_max": 40000.0,
+  "plan_target": 0.75,
+  "max_days_single": 7,
+  "max_days_clump": 5
+}
