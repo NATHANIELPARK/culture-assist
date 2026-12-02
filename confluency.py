@@ -20,6 +20,9 @@ except ImportError as e:
     sys.exit(f"패키지/파일 누락: {e}")
 
 TEX_WIN, TEX_REL = 25, 0.5   # 질감을 평균하는 창(px, 약 43µm)과 콜로니 질감 대비 하한
+TEX_BG_TRIG, TEX_BG = 2.5, 2.0   # 예측 영역의 질감 기준(상위 25% 지점)이 배경의 2.5배 미만이면 → 예측의 대부분이 빈 바닥이라는 뜻 → 배경의 2배를 하한으로 추가
+                            # 공개 후 사례(2026-12-02): 콜로니가 드문 사진에서 빈 바닥이 예측의 4분의 3을 차지해 기준 자체가 배경 수준(1.55배)으로 내려감 → 바닥이 콜로니로 남음(약 24% → 실제 약 5%)
+                            # 그 사진의 실제 콜로니 질감은 배경의 6.5~8배, 잘못 잡힌 바닥은 1.0~1.3배. 기존 사진 195장은 이 비율이 2.93 이상이라 결과가 바뀌지 않음
 LEAK_WARN = 0.15            # 모델 예측에서 이만큼(면적 비율) 넘게 깎였으면 '배경이 고르지 않은 사진'으로 경고
 PIECE_UM2 = 10000.0      # 이보다 작은 덩어리(지름 약 113µm)는 콜로니로 세지 않음. 부유물 뭉치를 콜로니로 잡은 사례(약 6,000µm²)를 보고 5,000에서 올림
 HOLE_UM2 = 5000.0        # 이보다 작은 구멍(지름 약 80µm)만 콜로니 내부로 보고 채움
@@ -83,7 +86,14 @@ def measure(path, mag=None):
     if body.sum() > 100:
         _, sd = C.segment(gs, return_texture=True)
         sm = ndi.uniform_filter(sd, TEX_WIN)
-        keep = body & (sm >= TEX_REL * np.percentile(sm[body], 75))
+        ref = float(np.percentile(sm[body], 75))
+        thr = TEX_REL * ref
+        out = ~body & ~zone
+        if out.mean() > 0.05:                                  # 배경이 충분히 보일 때만 배경과 비교
+            bg = float(np.median(sm[out]))
+            if ref < TEX_BG_TRIG * bg:
+                thr = max(thr, TEX_BG * bg)
+        keep = body & (sm >= thr)
         keep = ndi.binary_closing(ndi.binary_opening(keep, iterations=4), iterations=3)
     holes = ndi.binary_fill_holes(keep) & ~keep                # 콜로니 안의 작은 구멍만 채움
     lab, n = ndi.label(holes)

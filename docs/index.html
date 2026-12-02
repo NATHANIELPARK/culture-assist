@@ -47,7 +47,7 @@ h2 { font-size: 17px; margin: 0 0 6px; }
 .count { font-family: var(--mono); color: var(--accent); font-weight: 500; margin-left: 6px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 18px; }
 label.f { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--muted); }
-input[type=number], input[type=text], select, textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; width: 100%; }
+input[type=number], input[type=text], input[type=date], select, textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; width: 100%; }
 .radio { display: flex; gap: 8px; align-items: center; color: var(--ink); font-size: 14px; }
 .runbar { display: flex; align-items: center; gap: 14px; margin-top: 16px; flex-wrap: wrap; }
 #status { color: var(--muted); font-family: var(--mono); font-size: 13px; }
@@ -67,12 +67,21 @@ input.eye { width: 80px; }
 #notes { margin: 8px 0 0; padding-left: 20px; color: var(--muted); font-size: 14px; }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
 .small { font-size: 13px; color: var(--muted); }
+.caution { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 9px 12px; font-size: 14px; margin: 0 0 12px; }
+.plansum { font-weight: 600; margin: 14px 0 4px; }
+.plannotes { margin: 0 0 8px; padding-left: 20px; color: var(--muted); font-size: 14px; }
+.chart svg { width: 100%; height: auto; display: block; }
+.chart text { font: 12px var(--mono); fill: var(--muted); }
+.tablewrap { overflow-x: auto; }
+table.sched td, table.sched th { font-size: 13px; padding: 7px 8px; }
+table.sched td:nth-child(4) { font-family: var(--mono); white-space: nowrap; }
+table.sched tr.pass td { background: var(--soft); font-weight: 500; }
 footer { margin-top: 32px; color: var(--muted); font-size: 13px; display: flex; gap: 14px; flex-wrap: wrap; }
 footer a { color: var(--accent); }
 dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 12px; max-width: 96vw; }
 dialog canvas { max-width: 92vw; max-height: 78vh; display: block; }
 dialog::backdrop { background: rgba(0,0,0,.6); }
-@media (max-width: 600px) { th:nth-child(3), td:nth-child(3) { display: none; } canvas.thumb { width: 110px; } h1 { font-size: 22px; } }
+@media (max-width: 600px) { #rows td:nth-child(3), #results > table th:nth-child(3) { display: none; } canvas.thumb { width: 110px; } h1 { font-size: 22px; } }
 </style>
 </head>
 <body>
@@ -151,6 +160,24 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
       <thead><tr><th data-t="colImg"></th><th data-t="colConf"></th><th data-t="colFlags"></th><th data-t="colEye"></th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
+
+    <div id="plan" hidden>
+      <h2 style="margin-top:22px" data-t="planTitle"></h2>
+      <p class="caution" data-t="planCaution"></p>
+      <p id="planNeed" class="help" data-t="planNeed" hidden></p>
+      <div id="planBody">
+        <div class="grid">
+          <label class="f"><span data-t="plDensity"></span><input id="plDensity" type="number" min="1" step="100"></label>
+          <label class="f"><span data-t="plAdjust"></span><select id="plAdjust"><option value="" data-t="plKeep"></option><option value="density" data-t="plByDensity"></option><option value="days" data-t="plByDays"></option></select></label>
+          <label class="f"><span data-t="plStart"></span><input id="plStart" type="date"></label>
+          <label class="f"><span data-t="plArea"></span><select id="plArea"></select></label>
+        </div>
+        <p id="planSum" class="plansum"></p>
+        <ul id="planNotes" class="plannotes"></ul>
+        <div id="chart" class="chart" role="img"></div>
+        <div class="tablewrap"><table class="sched"><thead><tr><th data-t="scDay"></th><th data-t="scDate"></th><th data-t="scAct"></th><th data-t="scPred"></th><th data-t="scNote"></th></tr></thead><tbody id="sched"></tbody></table></div>
+      </div>
+    </div>
 
     <h2 style="margin-top:22px" data-t="feedbackTitle"></h2>
     <p class="help" data-t="feedbackHelp"></p>

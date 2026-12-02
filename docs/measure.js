@@ -5,6 +5,7 @@
   "use strict";
   const UM = 1.714;                 // 측정 배율 (µm/px)
   const TEX_WIN = 25, TEX_REL = 0.5;
+  const TEX_BG_TRIG = 2.5, TEX_BG = 2.0;   // 예측 영역의 질감 기준이 배경의 2.5배 미만이면(예측 대부분이 빈 바닥) 배경의 2배를 하한으로 추가
   const LEAK_WARN = 0.15;
   const PIECE_UM2 = 10000.0, HOLE_UM2 = 5000.0;
   const FIELD_4X = 2468.6;          // 원 개발 현미경의 4X 사진 가로 실제 길이(µm)
@@ -242,7 +243,11 @@
     if (bodyN > 100) {
       const sm = uniform(texture(gs, W, H), W, H, TEX_WIN), inBody = [];
       for (let i = 0; i < body.length; i++) if (body[i]) inBody.push(sm[i]);
-      const thr = TEX_REL * percentile(inBody, 75);
+      const ref = percentile(inBody, 75);
+      let thr = TEX_REL * ref;
+      const outside = [];
+      for (let i = 0; i < body.length; i++) if (!body[i] && !zone[i]) outside.push(sm[i]);
+      if (outside.length > 0.05 * body.length) { const bg = percentile(outside, 50); if (ref < TEX_BG_TRIG * bg) thr = Math.max(thr, TEX_BG * bg); }
       for (let i = 0; i < keep.length; i++) keep[i] = body[i] && sm[i] >= thr ? 1 : 0;
       keep = closing(opening(keep, W, H, 4), W, H, 3);
     }
