@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iPSC 면적 비율 점검</title>
+<meta name="description" content="Browser-only confluency check for iPSC phase-contrast images. Images never leave your computer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f6f5f1; --panel: #ffffff; --ink: #1d2320; --muted: #5d6762; --line: #dcdfd9;
+  --accent: #1f6f5c; --accent-ink: #ffffff; --soft: #e6f0ec; --warn: #9a5b00; --warn-bg: #fff3df; --bad: #a33a2b; --bad-bg: #fbe9e6;
+  --mono: "IBM Plex Mono", ui-monospace, monospace; --sans: "IBM Plex Sans KR", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121614; --panel: #1a201d; --ink: #e6ebe8; --muted: #9aa5a0; --line: #2c3531;
+    --accent: #5cc4a6; --accent-ink: #0d1411; --soft: #1f2e29; --warn: #f0b25a; --warn-bg: #2c2414; --bad: #f08a7a; --bad-bg: #2e1a17;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121614; --panel: #1a201d; --ink: #e6ebe8; --muted: #9aa5a0; --line: #2c3531;
+  --accent: #5cc4a6; --accent-ink: #0d1411; --soft: #1f2e29; --warn: #f0b25a; --warn-bg: #2c2414; --bad: #f08a7a; --bad-bg: #2e1a17;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.6 var(--sans); }
+.wrap { max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; }
+header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+h1 { font-size: 26px; line-height: 1.25; margin: 0 0 6px; letter-spacing: -0.01em; }
+.tag { color: var(--muted); margin: 0; }
+button, .btn { font: inherit; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 8px 14px; cursor: pointer; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; padding: 10px 22px; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button:focus-visible, input:focus-visible, select:focus-visible, .drop:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.privacy { margin: 18px 0; padding: 10px 14px; border-radius: 8px; background: var(--soft); border: 1px solid var(--line); font-weight: 500; }
+.privacy::before { content: "🔒 "; }
+details.scope { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 10px 14px; }
+details.scope summary { cursor: pointer; font-weight: 600; }
+details.scope ul { margin: 8px 0 2px; padding-left: 20px; color: var(--muted); }
+section.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-top: 16px; }
+h2 { font-size: 17px; margin: 0 0 6px; }
+.help { color: var(--muted); font-size: 14px; margin: 0 0 12px; }
+.drop { border: 2px dashed var(--line); border-radius: 10px; padding: 28px 16px; text-align: center; cursor: pointer; color: var(--muted); }
+.drop.over { border-color: var(--accent); background: var(--soft); }
+.count { font-family: var(--mono); color: var(--accent); font-weight: 500; margin-left: 6px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 18px; }
+label.f { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--muted); }
+input[type=number], input[type=text], select, textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; width: 100%; }
+.radio { display: flex; gap: 8px; align-items: center; color: var(--ink); font-size: 14px; }
+.runbar { display: flex; align-items: center; gap: 14px; margin-top: 16px; flex-wrap: wrap; }
+#status { color: var(--muted); font-family: var(--mono); font-size: 13px; }
+table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 14px; }
+th { color: var(--muted); font-weight: 500; }
+td.num { font-family: var(--mono); font-size: 18px; font-weight: 500; white-space: nowrap; }
+canvas.thumb { width: 160px; max-width: 100%; height: auto; border-radius: 6px; cursor: zoom-in; display: block; }
+.fname { font-size: 12px; color: var(--muted); word-break: break-all; margin-top: 4px; }
+input.eye { width: 80px; }
+.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 10px 0; }
+.stat { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.stat .k { font-size: 13px; color: var(--muted); }
+.stat .v { font-family: var(--mono); font-size: 20px; font-weight: 500; }
+#action { font-size: 18px; font-weight: 600; padding: 10px 12px; border-radius: 8px; background: var(--soft); }
+#action[data-status=st_low], #action[data-status=st_high] { background: var(--warn-bg); color: var(--warn); }
+#notes { margin: 8px 0 0; padding-left: 20px; color: var(--muted); font-size: 14px; }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.small { font-size: 13px; color: var(--muted); }
+footer { margin-top: 32px; color: var(--muted); font-size: 13px; display: flex; gap: 14px; flex-wrap: wrap; }
+footer a { color: var(--accent); }
+dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 12px; max-width: 96vw; }
+dialog canvas { max-width: 92vw; max-height: 78vh; display: block; }
+dialog::backdrop { background: rgba(0,0,0,.6); }
+@media (max-width: 600px) { th:nth-child(3), td:nth-child(3) { display: none; } canvas.thumb { width: 110px; } h1 { font-size: 22px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1 data-t="title">iPSC 면적 비율 점검</h1>
+      <p class="tag" data-t="tagline"></p>
+    </div>
+    <button id="lang" type="button">English</button>
+  </header>
+
+  <p class="privacy" data-t="privacy"></p>
+  <details class="scope">
+    <summary data-t="scopeTitle"></summary>
+    <ul><li data-t="scope1"></li><li data-t="scope2"></li><li data-t="scope3"></li><li data-t="scope4"></li></ul>
+  </details>
+
+  <section class="card">
+    <h2><span data-t="step1"></span><span id="count" class="count"></span></h2>
+    <p class="help" data-t="step1Help"></p>
+    <div id="drop" class="drop" tabindex="0" role="button" data-t="drop"></div>
+    <input id="file" type="file" accept="image/*,.tif,.tiff" multiple hidden>
+  </section>
+
+  <section class="card">
+    <h2 data-t="step2"></h2>
+    <p class="help" data-t="scaleHelp"></p>
+    <div class="grid">
+      <div>
+        <label class="radio"><input type="radio" name="scale" value="bar" checked> <span data-t="scaleBar"></span></label>
+        <label class="f"><span data-t="scaleBarLen"></span><input id="barUm" type="number" value="200" min="1" step="1"></label>
+      </div>
+      <div>
+        <label class="radio"><input type="radio" name="scale" value="umpx"> <span data-t="umpx"></span></label>
+        <label class="f"><span data-t="umpxVal"></span><input id="umpx" type="number" step="0.001" min="0" disabled></label>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 data-t="step3"></h2>
+    <div class="grid">
+      <label class="f"><span data-t="seeded"></span><input id="seeded" type="number" min="0" step="100" placeholder="10000"></label>
+      <label class="f"><span data-t="method"></span><select id="method"><option value="single" data-t="single"></option><option value="clump" data-t="clump"></option></select></label>
+      <label class="f"><span data-t="day"></span><input id="day" type="number" min="0" step="1"></label>
+    </div>
+    <details style="margin-top:14px">
+      <summary class="small" data-t="settings"></summary>
+      <div class="grid" style="margin-top:10px">
+        <label class="f"><span data-t="sLow"></span><input id="sLow" type="number" step="1"></label>
+        <label class="f"><span data-t="sHigh"></span><input id="sHigh" type="number" step="1"></label>
+        <label class="f"><span data-t="sPlan"></span><input id="sPlan" type="number" step="1"></label>
+        <label class="f"><span data-t="sCycS"></span><input id="sCycS" type="number" step="1"></label>
+        <label class="f"><span data-t="sCycC"></span><input id="sCycC" type="number" step="1"></label>
+        <label class="f"><span data-t="sDmin"></span><input id="sDmin" type="number" step="1000"></label>
+        <label class="f"><span data-t="sDmax"></span><input id="sDmax" type="number" step="1000"></label>
+      </div>
+      <button id="sReset" type="button" style="margin-top:10px" data-t="sReset"></button>
+    </details>
+    <div class="runbar"><button id="run" class="primary" type="button" disabled data-t="run"></button><span id="status" aria-live="polite"></span></div>
+  </section>
+
+  <section id="results" class="card" hidden>
+    <h2 data-t="results"></h2>
+    <div id="summary" hidden>
+      <div id="action"></div>
+      <div class="summary">
+        <div class="stat"><div class="k" data-t="mean"></div><div class="v" id="mean"></div></div>
+        <div class="stat"><div class="k" data-t="spread"></div><div class="v" id="spread"></div></div>
+        <div class="stat"><div class="k" data-t="nextDensity"></div><div class="v" id="next"></div></div>
+      </div>
+      <ul id="notes"></ul>
+    </div>
+    <table>
+      <thead><tr><th data-t="colImg"></th><th data-t="colConf"></th><th data-t="colFlags"></th><th data-t="colEye"></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+
+    <h2 style="margin-top:22px" data-t="feedbackTitle"></h2>
+    <p class="help" data-t="feedbackHelp"></p>
+    <div class="grid">
+      <label class="f"><span data-t="microscope"></span><input id="fbMic" type="text"></label>
+      <label class="f"><span data-t="objective"></span><select id="fbObj"><option>4X</option><option>10X</option><option>other</option></select></label>
+      <label class="f"><span data-t="cell"></span><input id="fbCell" type="text"></label>
+    </div>
+    <label class="f" style="margin-top:12px"><span data-t="comment"></span><textarea id="fbCom" rows="3"></textarea></label>
+    <label class="radio" style="margin-top:10px"><input id="consent" type="checkbox"> <span data-t="consent"></span></label>
+    <div class="actions"><button id="send" type="button" class="primary" disabled data-t="send"></button><button id="copyFb" type="button" data-t="copy"></button><span class="small" data-t="sendNote"></span></div>
+  </section>
+
+  <footer>
+    <span data-t="footer"></span>
+    <a href="https://github.com/NATHANIELPARK/culture-assist">GitHub</a>
+  </footer>
+</div>
+
+<dialog id="viewer"><div class="actions" style="justify-content:space-between;margin:0 0 8px"><span id="bigName" class="small"></span><button id="close" type="button">✕</button></div><canvas id="big"></canvas></dialog>
+<script src="app.js"></script>
+</body>
+</html>

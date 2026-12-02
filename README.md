@@ -3,6 +3,8 @@
 위상차 4X 사진으로 **계대일의 면적 비율(confluency)**을 재고, 허용 범위에 맞도록 **다음 파종 밀도**를 제안합니다.
 하드웨어 없이 판단·예측·일정 생성까지만 다룹니다. 앞 프로젝트 [colony-qc](https://github.com/NATHANIELPARK/colony-qc)의 콜로니 검출 모델을 그대로 씁니다.
 
+**웹에서 바로 써 보기: https://nathanielpark.github.io/culture-assist/** (한국어/English). 설치가 필요 없고, 사진은 브라우저 안에서만 처리되어 어디에도 업로드되지 않습니다.
+
 ## 왜 만들었나
 
 iPSC 배양의 판단은 대부분 사람의 눈에 의존합니다. 현장에서 세 가지가 반복해서 문제가 됐습니다.
@@ -48,6 +50,8 @@ iPSC 배양의 판단은 대부분 사람의 눈에 의존합니다. 현장에�
 | `scheduler.py` | 한 plate의 일정표: seeding → 매일 배지 교체(24시간 뒤 ROCK inhibitor 제거) → 계대 단계. 계대일 면적 비율이 목표(기본 75%)가 되도록 파종 밀도 또는 배양 일수를 조절 |
 | `app.py` | 데모 (점검 / 성장 예측 / 일정표) |
 | `colony_unet.py`, `colony_lowmag.py`, `models/colony_unet.pt` | 앞 프로젝트의 콜로니 검출 |
+| `docs/` | 웹 버전 (GitHub Pages). 면적 비율 측정과 판정을 브라우저에서 실행 |
+| `tools/export_onnx.py` | U-Net 가중치를 웹용 ONNX(`docs/colony_unet.onnx`)로 변환 |
 
 ### 면적 비율 측정
 1. U-Net으로 콜로니 영역을 예측합니다.
@@ -66,6 +70,27 @@ iPSC 배양의 판단은 대부분 사람의 눈에 의존합니다. 현장에�
  "max_days_single": 7, "max_days_clump": 5}
 ```
 허용 범위는 기관마다 다르므로 코드가 아니라 설정에 둡니다. 배양 일수의 상한은 계대 주기와 같습니다(single cell 7일, clump 5일. 더 오래 키우면 비특이적 분화). 일수를 늘려서는 목표에 못 미칠 때 도구는 일수를 더 늘리지 않고 다음 파종 밀도를 올리라고 안내합니다. 세포주별 예외 기준은 두지 않습니다.
+
+## 웹 버전
+
+https://nathanielpark.github.io/culture-assist/ 에서 계대일 점검(면적 비율 측정, 판정, 다음 파종 밀도 제안)을 쓸 수 있습니다. 성장 예측과 일정표는 검증이 덜 된 기능이라 웹에는 넣지 않았습니다.
+
+- **사진은 업로드되지 않습니다.** 모델(ONNX, 1.9 MB)과 측정 단계를 모두 브라우저에서 실행합니다. 네트워크 요청은 측정 엔진([onnxruntime-web](https://www.npmjs.com/package/onnxruntime-web) 1.29.0)과 TIFF 해석기([UTIF](https://www.npmjs.com/package/utif))를 받는 것뿐입니다.
+- **배율:** 사진의 스케일 바를 찾아 사용자가 입력한 길이(기본 200 µm)로 µm/px를 계산합니다. TIFF에 OME 메타데이터(PhysicalSizeX)가 있으면 그 값을 쓰고, 스케일 바가 없으면 µm/px를 직접 입력받습니다.
+- **피드백:** 결과 표에 연구자의 눈 추정 %를 적어 보내면 GitHub 이슈로 접수됩니다. 측정값과 입력한 숫자·문장만 보내고 사진은 보내지 않습니다. 다른 실험실의 사진으로 측정을 검증하기 위한 것입니다.
+
+### 파이썬 결과와의 일치 확인 (2026-12-02)
+
+검증용 사진 97장(짝수 클론)에 웹 버전과 파이썬(`confluency.py`)을 같은 배율로 돌려 비교했습니다.
+
+| 항목 | 결과 |
+|---|---|
+| 비교한 사진 | 96장 (JPG 85장, TIFF 11장). 1장은 파이썬에서도 배율을 판별하지 못해 제외 |
+| 면적 비율 차이 | 최대 0.01%p |
+| 배경 경고 일치 (JPG) | 85/85 |
+| 스케일 바로 배율을 잡았을 때 (웹 기본값) | 파이썬(현미경 시야 길이로 계산) 대비 평균 −0.43%p, 최대 1.73%p |
+
+마지막 줄은 이 현미경의 스케일 바가 이론값보다 0.4% 길게 찍혀 생기는 차이입니다. 눈 추정 대비 오차(평균 4.4%p)보다 작습니다.
 
 ## 한계
 
@@ -99,6 +124,8 @@ python app.py                                   # http://localhost:7860
 python advisor.py --images "<계대일 4X 사진 폴더>" --seeded 1000 --method single
 python scheduler.py --start 2026-12-01 --method single --density 1000 --area 56.7 --adjust density   # 또는 --adjust days
 python confluency.py --images "<폴더>"          # 사진별 면적 비율 → confluency.csv
+python -m http.server -d docs 8000             # 웹 버전을 내 컴퓨터에서: http://localhost:8000
+python tools/export_onnx.py                     # 모델을 바꿨을 때 웹용 ONNX 다시 만들기 (pip install onnx onnxruntime)
 ```
 
 분석에 쓴 사진과 눈 추정 기록은 저장소에 포함하지 않았습니다.
