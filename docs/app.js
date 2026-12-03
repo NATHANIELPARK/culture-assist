@@ -2,7 +2,7 @@
 "use strict";
 
 // ---------------- 설정 ----------------
-const APP_VERSION = "1.1.0";
+const APP_VERSION = "1.1.1";
 const ORT_VERSION = "1.29.0";
 const CDN = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
 const TIFF_LIBS = { pakoUrl: "https://cdn.jsdelivr.net/npm/pako@1.0.11/dist/pako_inflate.min.js", utifUrl: "https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js" };
@@ -73,8 +73,8 @@ const T = {
     nt_d1: "ROCK inhibitor 없는 배지로 교체 · 부착 밀도 확인", nt_early: "관찰만: 세포 모양으로 판정하지 않는 기간(72시간)",
     nt_late: "사진으로 면적 비율 확인 → 예측과 다르면 계대일 조정", nt_pass: "계대 전 사진 4장 이상 → 면적 비율 점검",
     nt_over: "예측상 이미 허용 상한 초과 → 사진으로 확인하고 계대를 당길지 검토",
-    ps_sum: (c, d, a, b, t) => `계대일 D${c} · 파종 밀도 ${d} cells/cm² · 계대일 예측 면적 비율 ${a}–${b}% (목표 ${t}%)`,
-    ps_density: (c, a, b) => `배양 일수 D${c}을 고정하고 파종 밀도를 조절했습니다 (성장률 범위에 따라 ${a}–${b}).`,
+    ps_sum: (c, d, r, t) => `계대일 D${c} · 파종 밀도 ${d} cells/cm² · 계대일 예측 면적 비율 ${r}% (목표 ${t}%)`,
+    ps_density: (c, r) => `배양 일수 D${c}을 고정하고 파종 밀도를 조절했습니다${r ? ` (성장률 범위에 따라 ${r})` : ""}.`,
     ps_days: (c0, c, a, b) => `파종 밀도를 고정하고 계대일을 D${c0}에서 D${c}로 조절했습니다 (성장률 범위에 따라 D${a}–D${b}).`,
     ps_cap: (w, c, d) => `이 파종 밀도로 목표에 도달하려면 D${w}까지 키워야 하는데 배양 일수 상한(D${c})을 넘습니다. D${c}에 계대하고, 다음에는 파종 밀도를 약 ${d} cells/cm²로 올리세요.`,
     ps_unrel: "이 파종 밀도는 이번에 측정한 밀도와 차이가 커서 예측을 믿기 어렵습니다.",
@@ -134,8 +134,8 @@ const T = {
     nt_d1: "Change to medium without ROCK inhibitor · check attachment density", nt_early: "Observe only: no morphology-based judgment in the first 72 h",
     nt_late: "Check confluency with images → adjust the passage day if it differs from the forecast", nt_pass: "Take 4+ images before passaging → confluency check",
     nt_over: "Forecast already above the upper limit → check with images and consider passaging earlier",
-    ps_sum: (c, d, a, b, t) => `Passage on D${c} · seeding ${d} cells/cm² · predicted confluency on passage day ${a}–${b}% (target ${t}%)`,
-    ps_density: (c, a, b) => `Culture length fixed at D${c}; seeding density adjusted (${a}–${b} across the growth-rate range).`,
+    ps_sum: (c, d, r, t) => `Passage on D${c} · seeding ${d} cells/cm² · predicted confluency on passage day ${r}% (target ${t}%)`,
+    ps_density: (c, r) => `Culture length fixed at D${c}; seeding density adjusted${r ? ` (${r} across the growth-rate range)` : ""}.`,
     ps_days: (c0, c, a, b) => `Seeding density fixed; passage day moved from D${c0} to D${c} (D${a}–D${b} across the growth-rate range).`,
     ps_cap: (w, c, d) => `Reaching the target at this density would take until D${w}, beyond the limit (D${c}). Passage on D${c} and raise the next seeding density to about ${d} cells/cm².`,
     ps_unrel: "This seeding density is far from the measured one; the forecast is unreliable.",
@@ -294,12 +294,15 @@ function renderPlan(a, seeded, day) {
   $("#plDensity").disabled = adjust === "density";
   const { rows, info } = makePlan(start, method, density, area, cfg, anchor, adjust);
   const pc = (v) => Math.round(v * 100);
-  $("#planSum").textContent = T[lang].ps_sum(info.cyc, fmt(info.density), pc(info.atCycle[0]), pc(info.atCycle[1]), pc(info.target));
+  const rg = (a, b) => (pc(a) === pc(b) ? `${pc(a)}` : `${pc(a)}–${pc(b)}`);   // 범위가 한 값으로 모이면 한 번만 표시
+  $("#planSum").textContent = T[lang].ps_sum(info.cyc, fmt(info.density), rg(info.atCycle[0], info.atCycle[1]), pc(info.target));
   const notes = [T[lang].ps_anchor(anchor.day, pc(anchor.conf), fmt(anchor.density))];
-  if (adjust === "density") notes.push(T[lang].ps_density(info.cyc, fmt(info.densityRange[0]), fmt(info.densityRange[1])));
+  if (adjust === "density") notes.push(T[lang].ps_density(info.cyc, fmt(info.densityRange[0]) === fmt(info.densityRange[1]) ? "" : `${fmt(info.densityRange[0])}–${fmt(info.densityRange[1])}`));
   if (adjust === "days") notes.push(info.capped ? T[lang].ps_cap(info.wanted, info.cyc, fmt(info.densityForStd)) : T[lang].ps_days(info.cyc0, info.cyc, info.dayRange[0].toFixed(1), info.dayRange[1].toFixed(1)));
   if (!info.reliable) notes.push(t("ps_unrel"));
-  if (info.density < cfg.density_min || info.density > cfg.density_max) notes.push(T[lang].ps_out(fmt(info.density), fmt(cfg.density_min), fmt(cfg.density_max)));
+  const outD = (d) => d < cfg.density_min || d > cfg.density_max;
+  if (outD(info.density)) notes.push(T[lang].ps_out(fmt(info.density), fmt(cfg.density_min), fmt(cfg.density_max)));
+  else if (adjust === "days" && info.capped && outD(info.densityForStd)) notes.push(T[lang].ps_out(fmt(info.densityForStd), fmt(cfg.density_min), fmt(cfg.density_max)));
   if (method === "clump") notes.push(t("ps_clump"));
   const ul = $("#planNotes"); ul.innerHTML = "";
   notes.forEach((n) => { const li = document.createElement("li"); li.textContent = n; ul.appendChild(li); });
@@ -308,7 +311,7 @@ function renderPlan(a, seeded, day) {
   const df = new Intl.DateTimeFormat(lang === "ko" ? "ko-KR" : "en-US", { month: "short", day: "numeric", weekday: "short" });
   rows.forEach((r) => {
     const tr = document.createElement("tr"); if (r.act === "a_pass") tr.className = "pass";
-    [`D${r.d}`, df.format(r.date), t(r.act) + (r.step ? " — " + r.step : ""), r.pred ? `${pc(r.pred[0])}–${pc(r.pred[1])}%` : "–", r.note].forEach((v) => { const td = document.createElement("td"); td.textContent = v; tr.appendChild(td); });
+    [`D${r.d}`, df.format(r.date), t(r.act) + (r.step ? " — " + r.step : ""), r.pred ? `${rg(r.pred[0], r.pred[1])}%` : "–", r.note].forEach((v) => { const td = document.createElement("td"); td.textContent = v; tr.appendChild(td); });
     tb.appendChild(tr);
   });
 }
