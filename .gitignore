@@ -10,3 +10,7 @@ __pycache__/
 *.csv
 *.txt
 settings.json
+
+# 공개 예시 사진(NIST 가공)만 예외
+!docs/examples/
+!docs/examples/*.jpg
