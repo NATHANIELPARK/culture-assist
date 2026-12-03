@@ -2,17 +2,17 @@
 "use strict";
 
 // ---------------- 설정 ----------------
-const APP_VERSION = "1.1.1";
+const APP_VERSION = "1.2.0";
 const ORT_VERSION = "1.29.0";
 const CDN = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
 const TIFF_LIBS = { pakoUrl: "https://cdn.jsdelivr.net/npm/pako@1.0.11/dist/pako_inflate.min.js", utifUrl: "https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js" };
 const ENGINE = Object.assign({}, TIFF_LIBS, window.LOCAL_ORT
   ? { ortUrl: new URL(window.LOCAL_ORT + "ort.wasm.min.js", location.href).href, wasmPaths: new URL(window.LOCAL_ORT, location.href).href }
   : { ortUrl: CDN + "ort.wasm.min.js", wasmPaths: CDN });
-// 피드백 받을 곳. Google 설문을 만든 뒤 formUrl과 항목 번호(entry.xxxx)를 채우면 그 설문이 열린다. 비어 있으면 GitHub 이슈로 보낸다.
+// 피드백 받을 곳: Google 설문 (2026-12-03 개설, 로그인·이메일 수집 없음). 항목 번호는 설문의 entry.xxxx. formUrl을 비우면 GitHub 이슈로 보낸다.
 const FEEDBACK = {
-  formUrl: "",
-  entries: { summary: "", eye: "", measured: "", microscope: "", objective: "", cell: "", method: "", day: "", comment: "" },
+  formUrl: "https://docs.google.com/forms/d/e/1FAIpQLSdimr_lyEyhXcFbP64QeKR0RFrb_3e5p4uhtYNCxvBsF4a3rw/viewform",
+  entries: { summary: "entry.1893405636", comment: "entry.1725748936", microscope: "entry.1009163047", cell: "entry.1699271372" },
   issueUrl: "https://github.com/NATHANIELPARK/culture-assist/issues/new",
 };
 const DEFAULTS = {
@@ -45,7 +45,7 @@ const T = {
     feedbackTitle: "피드백 보내기", feedbackHelp: "위 표에 '연구자 판단 %'를 적어 주시면 외부 실험실 검증 자료가 됩니다. 측정값과 아래에 적은 숫자·문장만 보내며, 사진은 보내지 않습니다.",
     microscope: "현미경·카메라 (예: Nikon Ts2 + DS-Fi3)", objective: "대물렌즈", cell: "세포 (예: 인간 iPSC, 계대 수)", comment: "의견이나 요청",
     consent: "위 숫자와 문장을 개발자에게 보내는 데 동의합니다.", send: "피드백 보내기", copy: "내용 복사", copied: "복사했습니다",
-    sendNote: "GitHub 이슈 화면이 열립니다. GitHub 계정이 없으면 '내용 복사' 후 이메일로 보내 주세요.",
+    sendNote: "Google 설문이 새 창으로 열리고 내용이 미리 채워집니다. 로그인 없이 확인 후 제출만 누르면 됩니다.",
     settings: "기관 기준 설정", sLow: "허용 하한 (%)", sHigh: "허용 상한 (%)", sPlan: "다음 파종 목표 (%)", sCycS: "single cell 주기 (일)", sCycC: "clump 주기 (일)",
     sDmin: "일반 파종 밀도 하한", sDmax: "일반 파종 밀도 상한", sReset: "기본값으로",
     footer: "만든 사람 Nathaniel Park · 연락 jubranp@gmail.com",
@@ -82,6 +82,9 @@ const T = {
     ps_clump: "clump culture는 자료가 없어 single cell 모델을 그대로 적용한 값입니다.",
     ps_anchor: (d, c, n) => `기준점: D${d}, 면적 비율 ${c}%, 파종 밀도 ${n} cells/cm² (이번 측정)`,
     ch_y: "면적 비율 (%)", ch_x: "일차", ch_band: "예측 범위", ch_range: "허용 범위", ch_meas: "이번 측정",
+    exTitle: "사진이 없다면 예시로 해 보기:", exLow: "적은 밀도", exMed: "중간 밀도", exHigh: "많은 밀도",
+    exCredit: "예시 사진: 미국 국립표준기술연구소(NIST)가 공개한 iPSC(WTC-11) 10X 위상차 사진을 4X 한 장 크기로 잘라 1.714 µm/px로 줄이고 200 µm 스케일 바를 넣은 것입니다(2026-12-03 가공). 실제 4X 사진은 아닙니다. 밀도마다 같은 웰의 세 자리입니다.",
+    exLoading: "예시 사진을 불러오는 중…",
     err: "측정 실패", noFiles: "사진을 넣어 주세요.",
   },
   en: {
@@ -106,7 +109,7 @@ const T = {
     feedbackTitle: "Send feedback", feedbackHelp: "If you fill in 'Researcher estimate %' in the table, it becomes validation data from another lab. Only the measured values and what you type below are sent, never the images.",
     microscope: "Microscope / camera (e.g., Nikon Ts2 + DS-Fi3)", objective: "Objective", cell: "Cells (e.g., human iPSC, passage)", comment: "Comments or requests",
     consent: "I agree to send the numbers and text above to the developer.", send: "Send feedback", copy: "Copy text", copied: "Copied",
-    sendNote: "A GitHub issue page will open. Without a GitHub account, copy the text and send it by email.",
+    sendNote: "A Google Form opens in a new window with everything filled in. No sign-in needed; review and submit.",
     settings: "Lab criteria", sLow: "Lower limit (%)", sHigh: "Upper limit (%)", sPlan: "Next-seeding target (%)", sCycS: "Single-cell cycle (days)", sCycC: "Clump cycle (days)",
     sDmin: "Typical density min", sDmax: "Typical density max", sReset: "Reset",
     footer: "Made by Nathaniel Park · Contact jubranp@gmail.com",
@@ -143,6 +146,9 @@ const T = {
     ps_clump: "No clump-culture data exist; the single-cell model is applied as is.",
     ps_anchor: (d, c, n) => `Anchor: D${d}, confluency ${c}%, seeding ${n} cells/cm² (this measurement)`,
     ch_y: "Confluency (%)", ch_x: "Day", ch_band: "Forecast range", ch_range: "Target range", ch_meas: "This measurement",
+    exTitle: "No images? Try an example:", exLow: "Low density", exMed: "Medium density", exHigh: "High density",
+    exCredit: "Example images: iPSC (WTC-11) 10X phase-contrast images published by the U.S. National Institute of Standards and Technology (NIST), cropped to one 4X field, resized to 1.714 µm/px, and given a 200 µm scale bar (modified 2026-12-03). They are not true 4X images. Each density shows three fields from one well.",
+    exLoading: "Loading example images…",
     err: "Measurement failed", noFiles: "Please add images.",
   },
 };
@@ -424,7 +430,7 @@ function feedbackText() {
   const lines = [
     `tool: culture-assist web ${APP_VERSION} (onnxruntime-web ${ORT_VERSION})`,
     `images: ${rows.length}`,
-    ...rows.map((r, i) => `#${i + 1} measured ${(r.conf * 100).toFixed(1)}% | eye ${r.eye ?? "-"}% | field ${Math.round(r.field || 0)} µm${r.warn ? " | uneven bg" : ""}`),
+    ...rows.map((r, i) => `#${i + 1} measured ${(r.conf * 100).toFixed(1)}% | researcher ${r.eye ?? "-"}% | field ${Math.round(r.field || 0)} µm${r.warn ? " | uneven bg" : ""}`),
     `microscope: ${$("#fbMic").value}`, `objective: ${$("#fbObj").value}`, `cells: ${$("#fbCell").value}`,
     `method: ${$("#method").value} | day: ${$("#day").value || "passage"}`,
     `comment: ${$("#fbCom").value}`,
@@ -435,12 +441,33 @@ function sendFeedback() {
   if (!$("#consent").checked) return;
   const text = feedbackText();
   if (FEEDBACK.formUrl && FEEDBACK.entries.summary) {
-    const p = new URLSearchParams({ usp: "pp_url" }); p.set(FEEDBACK.entries.summary, text);
+    const e = FEEDBACK.entries, p = new URLSearchParams({ usp: "pp_url" });
+    p.set(e.summary, text);
+    if ($("#fbCom").value.trim()) p.set(e.comment, $("#fbCom").value.trim());
+    if ($("#fbMic").value.trim()) p.set(e.microscope, `${$("#fbMic").value.trim()} / ${$("#fbObj").value}`);
+    if ($("#fbCell").value.trim()) p.set(e.cell, $("#fbCell").value.trim());
     window.open(FEEDBACK.formUrl + "?" + p.toString(), "_blank", "noopener");
   } else {
     const p = new URLSearchParams({ title: "[feedback] confluency check", body: text, labels: "feedback" });
     window.open(FEEDBACK.issueUrl + "?" + p.toString(), "_blank", "noopener");
   }
+}
+
+// ---------------- 예시 사진 (NIST 공개 자료를 가공) ----------------
+async function loadExample(dens) {
+  $("#status").textContent = t("exLoading");
+  try {
+    const files = await Promise.all([1, 2, 3].map(async (i) => {
+      const name = `${dens}-${i}.jpg`, r = await fetch(`examples/${name}`);
+      if (!r.ok) throw new Error(name);
+      return new File([await r.blob()], name, { type: "image/jpeg" });
+    }));
+    setFiles(files);
+    document.querySelector("input[name=scale][value=bar]").checked = true;
+    $("#barUm").disabled = false; $("#umpx").disabled = true; $("#barUm").value = 200;
+    $("#day").value = ""; $("#seeded").value = "";
+    run();
+  } catch (e) { $("#status").textContent = t("err") + ": " + e.message; }
 }
 
 // ---------------- 연결 ----------------
@@ -464,6 +491,7 @@ document.addEventListener("DOMContentLoaded", () => {
     $("#barUm").disabled = !bar; $("#umpx").disabled = bar;
   }));
   $("#run").onclick = run;
+  document.querySelectorAll("[data-ex]").forEach((b) => (b.onclick = () => loadExample(b.dataset.ex)));
   ["#seeded", "#method", "#day"].forEach((s) => ($(s).oninput = () => state.done && renderResults()));
   CFG_FIELDS.forEach(([id]) => ($(id).onchange = () => { const c = readCfg(); if (c) { cfg = c; saveCfg(cfg); if (state.done) renderResults(); } }));
   $("#sReset").onclick = () => { cfg = Object.assign({}, DEFAULTS); saveCfg(cfg); showCfg(); if (state.done) renderResults(); };

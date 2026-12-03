@@ -76,6 +76,10 @@ input.eye { width: 80px; }
 table.sched td, table.sched th { font-size: 13px; padding: 7px 8px; }
 table.sched td:nth-child(4) { font-family: var(--mono); white-space: nowrap; }
 table.sched tr.pass td { background: var(--soft); font-weight: 500; }
+.examples { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+.examples button { padding: 6px 12px; font-size: 14px; }
+.excredit { margin: 6px 0 0; }
+.excredit a { color: var(--accent); }
 footer { margin-top: 32px; color: var(--muted); font-size: 13px; display: flex; gap: 14px; flex-wrap: wrap; }
 footer a { color: var(--accent); }
 dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 12px; max-width: 96vw; }
@@ -105,6 +109,13 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
     <p class="help" data-t="step1Help"></p>
     <div id="drop" class="drop" tabindex="0" role="button" data-t="drop"></div>
     <input id="file" type="file" accept="image/*,.tif,.tiff" multiple hidden>
+    <div class="examples">
+      <span class="small" data-t="exTitle"></span>
+      <button type="button" data-ex="low" data-t="exLow"></button>
+      <button type="button" data-ex="medium" data-t="exMed"></button>
+      <button type="button" data-ex="high" data-t="exHigh"></button>
+    </div>
+    <p class="small excredit"><span data-t="exCredit"></span> <a href="https://doi.org/10.18434/mds2-2960" target="_blank" rel="noopener">doi:10.18434/mds2-2960</a></p>
   </section>
 
   <section class="card">
