@@ -2,7 +2,7 @@
 "use strict";
 
 // ---------------- 설정 ----------------
-const APP_VERSION = "1.2.0";
+const APP_VERSION = "1.2.1";
 const ORT_VERSION = "1.29.0";
 const CDN = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
 const TIFF_LIBS = { pakoUrl: "https://cdn.jsdelivr.net/npm/pako@1.0.11/dist/pako_inflate.min.js", utifUrl: "https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js" };
@@ -30,7 +30,8 @@ const T = {
     scopeTitle: "검증 범위와 한계",
     scope1: "연구용입니다. GMP 출하 판정이나 임상 결정에 쓰지 마세요.",
     scope2: "검증 범위: 인간 iPSC, single cell culture, 4X 위상차, 계대일(D6–D7), 한 실험실의 사진.",
-    scope3: "연구자 눈 추정 대비 평균 오차 4.4%p, 최대 12.2%p (사전에 나눠 둔 사진 12장). 눈 추정 자체도 사람마다 다릅니다.",
+    scope3: "연구자 판단 대비 평균 오차 4.4 pt, 최대 12.2 pt (사전에 나눠 둔 사진 12장). 연구자 판단 자체도 사람마다 다릅니다.",
+    scope5: "bright field 이미지는 지원하지 않습니다. 공개 데이터 테스트에서 실제보다 크게 낮게 측정됐습니다(특히 confluency 30% 이상). 위상차(phase contrast) 사진을 올려 주세요.",
     scope4: "다음 파종 밀도 제안은 계산 모델이며, 실제로 밀도를 바꿔 심어 확인하지 않았습니다.",
     step1: "1. 사진 넣기", step1Help: "같은 plate를 같은 날 찍은 사진을 여러 장 넣으세요(권장 4장 이상). 한 plate 안에서도 사진마다 약 12%p 차이가 납니다.",
     drop: "사진을 끌어다 놓거나 눌러서 고르세요 (JPG, PNG, TIFF)",
@@ -95,6 +96,7 @@ const T = {
     scope1: "Research use only. Do not use for GMP release or clinical decisions.",
     scope2: "Validated on: human iPSC, single-cell culture, 4X phase contrast, passage day (D6–D7), images from one lab.",
     scope3: "Mean error 4.4 pt (max 12.2 pt) against a researcher's visual estimate on 12 held-out images. Visual estimates also differ between people.",
+    scope5: "Bright-field images are not supported: in a public-data test they read far lower than the labels (especially above 30% confluency). Please use phase-contrast images.",
     scope4: "The seeding-density suggestion comes from a calculation model and has not been tested by actually seeding at the suggested density.",
     step1: "1. Add images", step1Help: "Add several images of the same plate taken on the same day (4 or more recommended). Images of one plate differ by about 12 pt.",
     drop: "Drop images here or click to choose (JPG, PNG, TIFF)",
