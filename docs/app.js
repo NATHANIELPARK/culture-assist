@@ -2,7 +2,7 @@
 "use strict";
 
 // ---------------- 설정 ----------------
-const APP_VERSION = "1.2.2";
+const APP_VERSION = "1.2.3";
 const ORT_VERSION = "1.29.0";
 const CDN = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
 const TIFF_LIBS = { pakoUrl: "https://cdn.jsdelivr.net/npm/pako@1.0.11/dist/pako_inflate.min.js", utifUrl: "https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js" };
@@ -25,7 +25,7 @@ const FIELD_OK = [1500, 4000];      // 4X 사진 가로 실제 길이(µm)로 �
 const T = {
   ko: {
     title: "iPSC 면적 비율 점검",
-    tagline: "계대일 위상차 사진에서 콜로니 면적 비율(confluency)을 재고, 다음 파종 밀도를 제안합니다.",
+    tagline: "계대일 위상차 사진에서 콜로니 면적 비율(confluency)을 재고, 파종 밀도(seeding density)를 제안합니다.",
     privacy: "사진은 이 브라우저 안에서만 처리됩니다. 어디에도 업로드되지 않습니다. 사이트 방문 수만 익명으로 셉니다(쿠키 없음, 사진·측정값과 무관).",
     scopeTitle: "검증 범위와 한계",
     scope1: "연구용입니다. GMP 출하 판정이나 임상 결정에 쓰지 마세요.",
