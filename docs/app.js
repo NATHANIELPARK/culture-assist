@@ -2,7 +2,7 @@
 "use strict";
 
 // ---------------- 설정 ----------------
-const APP_VERSION = "1.3.0";
+const APP_VERSION = "1.3.1";
 const ORT_VERSION = "1.29.0";
 const CDN = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
 const TIFF_LIBS = { pakoUrl: "https://cdn.jsdelivr.net/npm/pako@1.0.11/dist/pako_inflate.min.js", utifUrl: "https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js" };
@@ -22,6 +22,8 @@ const DEFAULTS = {
 const FIELD_OK = [1500, 4000];      // 4X 사진 가로 실제 길이(µm)로 그럴듯한 범위. 벗어나면 '검증 범위 밖' 표시
 const FIELD_OK10 = [600, 1400];     // 10X 사진 가로 실제 길이(µm) 범위 (원 개발 현미경 약 987 µm)
 // 파일 이름으로 배율 짐작: "10x", "100x" → 10X / "4x", "40x" → 4X (밀도 표기 "1x10^4"는 무시)
+// 파일 이름의 배양 일수 (D3, D7 …). "6x10^4" 같은 밀도 표기와 섞이지 않게 앞뒤가 구분자일 때만
+function dayFromName(n) { const m = n.replace(/\.[^.]+$/, "").match(/(?:^|[\s_\-()\[\]])D(\d{1,2})(?=$|[\s_\-()\[\].])/i); return m ? +m[1] : null; }
 function magFromName(n) { if (/(?<![\d^x.])(10|100)x(?![\d^])/i.test(n)) return 10; if (/(?<![\d^x.])(4|40)x(?![\d^])/i.test(n)) return 4; return null; }
 
 // ---------------- 문구 ----------------
@@ -45,7 +47,7 @@ const T = {
     colMag: "배율", rerun: "이 배율로 다시",
     fieldInfo10: (w) => `10X · 시야 가로 약 ${w} µm`, flagRange10: "10X가 아닐 수 있음 (검증 범위 밖)",
     csTitle: "세포 상태 (10X)", csCols: (n) => `검사한 부분 ${n}곳`, csGood: "good", csBad: "bad", csOver: "과밀", csTrans: "과밀→분화 진행 중",
-    csCell: (c) => `good ${c.good} · bad ${c.bad} · 과밀 ${c.over}곳`, csNone: "콜로니를 찾지 못함",
+    csNone: "콜로니를 찾지 못함",
     csEarly: "D3 이하(ROCK inhibitor 72시간 이내)입니다. 콜로니 외곽과 세포 모양만으로는 판정할 수 없는 시기라 아래 판정은 참고만 하세요.",
     csAOver: (n) => `과밀로 보이는 부분 ${n}곳 — 계대가 필요합니다. 외곽 세포가 밀려나와 spiky해진 상태입니다. 즉시 계대하거나 콜로니 picking을 권합니다.`,
     csATrans: (n) => `과밀에서 분화로 넘어가는 중으로 보이는 부분 ${n}곳 — 과밀 스트레스로 외곽 세포가 길쭉해지기 시작했습니다. 즉시 계대·picking을 권합니다.`,
@@ -62,6 +64,12 @@ const T = {
     env4xOnly: "면적 비율과 seeding density 제안에는 같은 날 찍은 4X 사진이 필요합니다.",
     csScope: (h) => `판정 모델: 판정자가 표시한 ${h.trained_on.n}개 지점(good ${h.trained_on.counts.good} · bad ${h.trained_on.counts.bad} · 과밀 ${h.trained_on.counts.over}, ${h.trained_on.plates}개 plate)로 학습. 처음 보는 plate로 검증했을 때 good 대 조치 필요 AUC ${h.cv.auc_action.toFixed(3)}, bad 대 과밀 AUC ${h.cv.auc_bad_vs_over.toFixed(2)}. 사진 전체를 격자로 나눠 판정했을 때, 판정자가 표시한 지점 기준으로 조치 필요 부분을 찾은 비율 ${Math.round(h.region.sens * 100)}%, good 부분을 good으로 본 비율 ${Math.round(h.region.spec * 100)}%. 한 실험실 사진으로만 검증했습니다.`,
     csLoading: "세포 상태 모델을 불러오는 중… (처음 한 번)",
+    csCell: (c) => `good ${c.good} · bad ${c.bad} · 과밀 ${c.over}곳` + (c.edge ? ` · 외곽 ${c.edge}곳(직접 확인)` : ""),
+    csHold: "D3 이하 — 판정 보류 (ROCK inhibitor 72시간 이내)",
+    csHoldN: (n) => `D3 이하 10X 사진 ${n}장은 판정하지 않았습니다. ROCK inhibitor 72시간 이내에는 콜로니 외곽과 세포 모양으로 상태를 판단할 수 없습니다.`,
+    csEdge: (n) => `콜로니 외곽 ${n}곳은 회색으로 표시하고 집계에서 뺐습니다. 지금 모델은 정상 콜로니의 외곽 학습 자료가 부족해 외곽을 잘못 경고하는 경향이 있습니다. 과밀은 주로 외곽에서 보이니, 외곽 세포가 밀려나오는지는 직접 확인하세요.`,
+    mixedDays: (ds, d, n) => `사진 날짜가 섞여 있습니다(${ds.map((x) => "D" + x).join(", ")}). 면적 비율·계대 판단·파종 밀도는 가장 늦은 D${d}의 4X 사진 ${n}장으로만 계산했습니다.`,
+    otherDay: (d) => `D${d} — 계대 판단에서 제외(가장 늦은 날만 사용)`,
     step3: "3. 배양 정보 (선택)", seeded: "이번 파종 밀도 (cells/cm²)", method: "배양 방식", single: "single cell", clump: "clump",
     day: "배양 일차 (비우면 계대일)", run: "측정하기", running: "측정 중…", loading: "측정 엔진을 불러오는 중…",
     results: "결과", colImg: "사진", colConf: "면적 비율", colFlags: "확인할 점", colEye: "연구자 판단 %",
@@ -126,7 +134,7 @@ const T = {
     colMag: "Mag.", rerun: "Re-run at this magnification",
     fieldInfo10: (w) => `10X · field width about ${w} µm`, flagRange10: "May not be 10X (outside validated range)",
     csTitle: "Cell state (10X)", csCols: (n) => `${n} regions checked`, csGood: "good", csBad: "bad", csOver: "over-confluent", csTrans: "over-confluent → differentiating",
-    csCell: (c) => `good ${c.good} · bad ${c.bad} · over ${c.over}`, csNone: "No colony found",
+    csNone: "No colony found",
     csEarly: "Day 3 or earlier (within 72 h of ROCK inhibitor). Colony edges and cell shape cannot be judged yet, so treat the result below as reference only.",
     csAOver: (n) => `${n} regions look over-confluent — passage needed. Edge cells are being pushed out and look spiky. Passage now or pick colonies.`,
     csATrans: (n) => `${n} regions look like they are moving from over-confluence into differentiation — edge cells are starting to elongate under crowding stress. Passage or pick now.`,
@@ -143,6 +151,12 @@ const T = {
     env4xOnly: "Confluency and the seeding-density suggestion need 4X images taken on the same day.",
     csScope: (h) => `Model: trained on ${h.trained_on.n} rater-marked spots (good ${h.trained_on.counts.good} · bad ${h.trained_on.counts.bad} · over ${h.trained_on.counts.over}, ${h.trained_on.plates} plates). On unseen plates: good vs action-needed AUC ${h.cv.auc_action.toFixed(3)}, bad vs over-confluent AUC ${h.cv.auc_bad_vs_over.toFixed(2)}. Judging whole images tile by tile, against the points the rater marked: action-needed regions found ${Math.round(h.region.sens * 100)}%, good regions kept good ${Math.round(h.region.spec * 100)}%. Validated on one lab's images only.`,
     csLoading: "Loading the cell-state model… (first time only)",
+    csCell: (c) => `good ${c.good} · bad ${c.bad} · over ${c.over}` + (c.edge ? ` · edge ${c.edge} (check yourself)` : ""),
+    csHold: "Day 3 or earlier — not judged (within 72 h of ROCK inhibitor)",
+    csHoldN: (n) => `${n} 10X images from day 3 or earlier were not judged. Within 72 h of ROCK inhibitor, colony edges and cell shape cannot tell the cell state.`,
+    csEdge: (n) => `${n} colony-edge regions are shown in grey and left out of the counts. The current model has too few healthy colony edges in its training data and tends to flag edges wrongly. Over-confluence shows mostly at the edge, so check by eye whether edge cells are being pushed out.`,
+    mixedDays: (ds, d, n) => `Images from different days (${ds.map((x) => "D" + x).join(", ")}). Confluency, the passage decision and the seeding suggestion use only the ${n} 4X images from the latest day, D${d}.`,
+    otherDay: (d) => `D${d} — left out of the passage decision (latest day only)`,
     scope5: "Bright-field images are not supported: in a public-data test they read far lower than the labels (especially above 30% confluency). Please use phase-contrast images.",
     scope4: "The seeding-density suggestion comes from a calculation model and has not been tested by actually seeding at the suggested density.",
     step1: "1. Add images", step1Help: "Add several images of the same plate taken on the same day (4 or more recommended). Images of one plate differ by about 12 pt.",
@@ -394,7 +408,7 @@ async function run() {
   const c = readCfg(); if (!c) return; cfg = c; saveCfg(cfg);
   $("#run").disabled = true; $("#status").textContent = t("loading");
   await engine();
-  state.rows = state.files.map((f, i) => ({ id: "r" + i, file: f, name: f.name, mag: magFromName(f.name) || 4 }));
+  state.rows = state.files.map((f, i) => ({ id: "r" + i, file: f, name: f.name, mag: magFromName(f.name) || 4, day: dayFromName(f.name) }));
   state.done = false; planDirty = false; renderResults();
   for (const r of state.rows) {
     $("#status").textContent = `${t("running")} ${state.rows.indexOf(r) + 1}/${state.rows.length}`;
@@ -424,6 +438,9 @@ async function runRow(r) {
 function renderResults() {
   const box = $("#results"); box.hidden = !state.rows.length;
   const tb = $("#rows"); tb.innerHTML = "";
+  const all4 = state.rows.filter((r) => r.conf !== undefined && r.mag !== 10);
+  const days4 = [...new Set(all4.map((r) => r.day).filter((d) => d !== null && d !== undefined))].sort((a, b) => a - b);
+  const last4 = days4.length > 1 ? days4[days4.length - 1] : null;      // 날짜가 섞였을 때만 가장 늦은 날로 거름
   state.rows.forEach((r, i) => {
     const tr = document.createElement("tr");
     const flags = [];
@@ -431,6 +448,7 @@ function renderResults() {
     if (r.warn) flags.push(t("flagWarn"));
     if (r.outRange) flags.push(t(r.mag === 10 ? "flagRange10" : "flagRange"));
     if (r.field) flags.push(r.mag === 10 ? T[lang].fieldInfo10(fmt(r.field)) : T[lang].fieldInfo(fmt(r.field), r.meta));
+    if (r.mag !== 10 && last4 !== null && r.day !== last4 && r.conf !== undefined) flags.push(T[lang].otherDay(r.day ?? "?"));
     if (r.error) flags.push(t("err") + ": " + r.error);
     const td0 = document.createElement("td");
     if (r.view) {
@@ -440,7 +458,7 @@ function renderResults() {
     }
     const nm = document.createElement("div"); nm.className = "fname"; nm.textContent = `#${i + 1} ${r.name}`; td0.appendChild(nm);
     const td1 = document.createElement("td"); td1.className = "num";
-    if (r.mag === 10 && r.regions) { const c = countCols([r]); td1.textContent = r.regions.length ? T[lang].csCell(c) : t("csNone"); td1.className = "num cs"; }
+    if (r.mag === 10 && r.regions) { const c = countCols([r]); td1.textContent = isHold(r) ? t("csHold") : r.regions.length ? T[lang].csCell(c) : t("csNone"); td1.className = "num cs"; }
     else td1.textContent = r.conf !== undefined ? (r.conf * 100).toFixed(1) + "%" : r.error || r.noBar ? "–" : "…";
     const sel = document.createElement("select"); sel.className = "mag";
     [4, 10].forEach((m) => { const o = document.createElement("option"); o.value = m; o.textContent = m + "X"; if (r.mag === m) o.selected = true; sel.appendChild(o); });
@@ -457,11 +475,11 @@ function renderResults() {
     [td0, td1, td2, td3].forEach((td) => tr.appendChild(td));
     tb.appendChild(tr);
   });
-  const ok = state.rows.filter((r) => r.conf !== undefined && r.mag !== 10);
+  const ok = last4 === null ? all4 : all4.filter((r) => r.day === last4);
   const sum = $("#summary");
   renderCellState(ok);
   if (!state.done || !ok.length) { sum.hidden = true; $("#plan").hidden = true; return; }
-  const seeded = parseFloat($("#seeded").value) || null, dayV = $("#day").value.trim(), day = dayV === "" ? null : parseFloat(dayV);
+  const seeded = parseFloat($("#seeded").value) || null, dayV = $("#day").value.trim(), day = dayV === "" ? (days4.length ? days4[days4.length - 1] : null) : parseFloat(dayV);
   const a = advise(ok.map((r) => r.conf), seeded, $("#method").value, day, ok.filter((r) => r.warn).length, cfg);
   sum.hidden = false;
   $("#action").textContent = a.action + (a.statusKey ? " — " + t(a.statusKey) : "");
@@ -470,28 +488,35 @@ function renderResults() {
   $("#spread").textContent = a.spread !== null && a.spread !== undefined ? (a.spread * 100).toFixed(1) + (lang === "ko" ? "%p" : " pt") : "–";
   $("#next").textContent = a.next ? fmt(a.next) + " cells/cm²" : "–";
   const ul = $("#notes"); ul.innerHTML = "";
+  if (last4 !== null) a.notes.unshift(T[lang].mixedDays(days4, last4, ok.length));
   a.notes.forEach((n) => { const li = document.createElement("li"); li.textContent = n; ul.appendChild(li); });
   state.advice = a;
   renderPlan(a, seeded, day);
 }
 
+// D3 이하(파일 이름 또는 화면의 배양 일수)는 판정하지 않음
+function isHold(r) { const v = $("#day").value.trim(), d = r.day ?? (v === "" ? null : parseFloat(v)); return d !== null && d <= 3; }
 function countCols(rows) {                           // 부분(칸) 단위 집계
-  const c = { good: 0, bad: 0, over: 0, trans: 0, overOnly: 0, badOnly: 0, n: 0 };
+  const c = { good: 0, bad: 0, over: 0, trans: 0, overOnly: 0, badOnly: 0, n: 0, edge: 0 };
   rows.forEach((r) => (r.regions || []).forEach((k) => {
+    if (k.edge) { c.edge++; return; }
     c[k.verdict]++; c.n++;
     if (k.transition) c.trans++; else if (k.verdict === "over") c.overOnly++; else if (k.verdict === "bad") c.badOnly++;
   }));
   return c;
 }
 function renderCellState(rows4) {
-  const box = $("#cellstate"), ten = state.rows.filter((r) => r.mag === 10 && r.regions);
-  if (!state.done || !ten.length) { box.hidden = true; return; }
+  const box = $("#cellstate"), tenAll = state.rows.filter((r) => r.mag === 10 && r.regions);
+  if (!state.done || !tenAll.length) { box.hidden = true; return; }
   box.hidden = false;
-  const c = countCols(ten), dayV = $("#day").value.trim(), day = dayV === "" ? null : parseFloat(dayV);
+  const ten = tenAll.filter((r) => !isHold(r)), held = tenAll.length - ten.length;
+  const d10 = ten.map((r) => r.day).filter((d) => d !== null && d !== undefined);
+  const c = countCols(ten), dayV = $("#day").value.trim(), day = dayV === "" ? (d10.length ? Math.max(...d10) : null) : parseFloat(dayV);
   $("#csCount").textContent = T[lang].csCols(c.n);
   $("#csGood").textContent = c.good; $("#csBad").textContent = c.bad; $("#csOver").textContent = c.over;
   const al = [];
-  if (day !== null && day <= 3) al.push(["warn", t("csEarly")]);
+  if (held) al.push(["warn", T[lang].csHoldN(held)]);
+  if (ten.length && day !== null && day <= 3) al.push(["warn", t("csEarly")]);
   const act = c.bad + c.over;
   if (act && act <= Math.max(1, Math.round(c.n * 0.1))) al.push(["warn", T[lang].csFew(act, c.n)]);   // good 부분도 약 10%는 잘못 표시됨
   else {
@@ -500,6 +525,7 @@ function renderCellState(rows4) {
     if (c.badOnly) al.push(["bad", T[lang].csABad(c.badOnly)]);
   }
   if (c.n && !act) al.push(["good", t("csAGood")]);
+  if (c.edge) al.push(["info", T[lang].csEdge(c.edge)]);
   al.push(["info", t("csHow")]);
   $("#csAlerts").innerHTML = ""; al.forEach(([k, s]) => { const li = document.createElement("li"); li.className = "al " + k; li.textContent = s; $("#csAlerts").appendChild(li); });
   const env = [], m = rows4.length ? rows4.reduce((a, r) => a + r.conf, 0) / rows4.length : null, cyc = cfg["cycle_" + $("#method").value];

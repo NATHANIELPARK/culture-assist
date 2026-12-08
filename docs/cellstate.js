@@ -88,10 +88,10 @@
     };
     let pts = [];
     for (let y = Math.floor(step / 2); y < H; y += step) for (let x = Math.floor(step / 2); x < W; x += step)
-      if (mask[y * W + x] && cover(x, y) >= minCov) pts.push([x, y]);           // 콜로니 위 + 배경이 대부분이 아닌 자리
+      if (mask[y * W + x]) { const cv = cover(x, y); if (cv >= minCov) pts.push([x, y, cv]); }   // 콜로니 위 + 배경이 대부분이 아닌 자리
     if (pts.length > maxAll) { const k = pts.length / maxAll; pts = Array.from({ length: maxAll }, (_, i) => pts[Math.floor(i * k + k / 2)]); }
     const sx = W0 / W, sy = H0 / H;
-    return { pts0: pts.map(([x, y]) => [(x + 0.5) * sx, (y + 0.5) * sy]), step0: step * sx };
+    return { pts0: pts.map(([x, y, cv]) => [(x + 0.5) * sx, (y + 0.5) * sy, cv]), step0: step * sx };
   }
   function judge(p, head) {                            // 한 부분: good 확률이 thr 미만이면 bad/과밀 중 큰 쪽
     const thr = (head.agg && head.agg.thr) || 0.5;
@@ -104,7 +104,9 @@
     const S = Math.round(head.patch_um / umPerPx);
     const { pts0, step0 } = sample(meas.mask, meas.W, meas.H, W0, H0, head, maxAll);
     const probs = await classify(session, ort, head, pts0.map(([x, y]) => patch(gray, W0, H0, x, y, S)), S, onProgress);
-    const regions = pts0.map(([x, y], i) => Object.assign({ x, y, p: probs[i] }, judge(probs[i], head)));
+    // 외곽 칸(조각의 콜로니 비율 < edge): 정상 콜로니 외곽 학습 자료가 부족해 따로 표시 (판정 지점 211개 중 외곽 good은 2개뿐)
+    const edgeCov = (head.agg && head.agg.edge) ?? 0.85;
+    const regions = pts0.map(([x, y, cv], i) => Object.assign({ x, y, p: probs[i], cov: cv, edge: cv < edgeCov }, judge(probs[i], head)));
     return { regions, S, step0 };
   }
   // 사용자가 누른 자리 하나

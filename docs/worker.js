@@ -72,13 +72,13 @@ function stateView(r, st, W0) {
     const edge = x === 0 || y === 0 || x === W - 1 || y === H - 1 || !r.mask[i - 1] || !r.mask[i + 1] || !r.mask[i - W] || !r.mask[i + W];
     if (edge) { view[j] = 255; view[j + 1] = 214; view[j + 2] = 0; continue; }
     const k = tile[i]; if (k < 0) continue;
-    const c = VCOL[st.regions[k].verdict], a = st.regions[k].verdict === "good" ? 0.16 : 0.38;
+    const g = st.regions[k], c = g.edge ? [150, 150, 150] : VCOL[g.verdict], a = g.edge ? 0.45 : g.verdict === "good" ? 0.16 : 0.38;   // 외곽 칸은 회색
     view[j] = v * (1 - a) + c[0] * a; view[j + 1] = v * (1 - a) + c[1] * a; view[j + 2] = v * (1 - a) + c[2] * a;
   }
   return view;
 }
 let last = null;                                   // 마지막 10X 사진 (누른 자리 확인용)
-const slim = (g) => ({ x: Math.round(g.x), y: Math.round(g.y), p: g.p.map((v) => +v.toFixed(3)), verdict: g.verdict, transition: g.transition });
+const slim = (g) => ({ x: Math.round(g.x), y: Math.round(g.y), p: g.p.map((v) => +v.toFixed(3)), verdict: g.verdict, transition: g.transition, edge: !!g.edge });
 
 self.onmessage = async (e) => {
   const m = e.data;
