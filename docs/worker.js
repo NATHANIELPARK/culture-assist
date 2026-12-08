@@ -47,6 +47,39 @@ async function decode(file) {
   return { g: Confluency.toGray(d.data, bmp.width * bmp.height), W: bmp.width, H: bmp.height };
 }
 
+// 10X 세포 상태 판정: 필요할 때만 모델을 불러온다 (4X만 쓰면 내려받지 않음)
+let stateSession = null, stateHead = null;
+async function initState() {
+  if (stateSession) return;
+  importScripts("cellstate.js");
+  stateHead = await (await fetch(conf.stateHeadUrl)).json();
+  stateSession = await ort.InferenceSession.create(conf.stateModelUrl, { executionProviders: ["wasm"] });
+}
+const VCOL = { good: [26, 158, 90], bad: [214, 51, 59], over: [123, 63, 196] };
+// 흑백 사진 + 콜로니 테두리(노랑) + 검사한 부분마다 판정 색 칸(칸 크기 = 조각 간격)
+function stateView(r, st, W0) {
+  const g8 = Confluency.rescale255(r.gs), W = r.W, H = r.H, view = new Uint8ClampedArray(W * H * 4), sx = W / W0;
+  const tile = new Int16Array(W * H).fill(-1), h = Math.max(1, Math.round(st.step0 * sx / 2));
+  st.regions.forEach((g, k) => {
+    const cx = Math.round(g.x * sx), cy = Math.round(g.y * sx);
+    for (let y = Math.max(0, cy - h); y < Math.min(H, cy + h); y++) for (let x = Math.max(0, cx - h); x < Math.min(W, cx + h); x++) tile[y * W + x] = k;
+  });
+  for (let i = 0, j = 0; i < g8.length; i++, j += 4) {
+    const v = g8[i]; view[j] = v; view[j + 1] = v; view[j + 2] = v; view[j + 3] = 255;
+    if (r.zone[i]) { view[j] = view[j + 1] = view[j + 2] = 90; continue; }
+    if (!r.mask[i]) continue;
+    const y = (i / W) | 0, x = i - y * W;
+    const edge = x === 0 || y === 0 || x === W - 1 || y === H - 1 || !r.mask[i - 1] || !r.mask[i + 1] || !r.mask[i - W] || !r.mask[i + W];
+    if (edge) { view[j] = 255; view[j + 1] = 214; view[j + 2] = 0; continue; }
+    const k = tile[i]; if (k < 0) continue;
+    const c = VCOL[st.regions[k].verdict], a = st.regions[k].verdict === "good" ? 0.16 : 0.38;
+    view[j] = v * (1 - a) + c[0] * a; view[j + 1] = v * (1 - a) + c[1] * a; view[j + 2] = v * (1 - a) + c[2] * a;
+  }
+  return view;
+}
+let last = null;                                   // 마지막 10X 사진 (누른 자리 확인용)
+const slim = (g) => ({ x: Math.round(g.x), y: Math.round(g.y), p: g.p.map((v) => +v.toFixed(3)), verdict: g.verdict, transition: g.transition });
+
 self.onmessage = async (e) => {
   const m = e.data;
   try {
@@ -54,6 +87,24 @@ self.onmessage = async (e) => {
     if (m.type === "probe") {                       // 스케일 바 길이만 먼저 확인
       const { g, W, H, umMeta } = await decode(m.file);
       self.postMessage({ type: "probe", id: m.id, W, H, umMeta: umMeta || null, barPx: Confluency.findScaleBar(Confluency.rescale255(g), W, H) });
+      return;
+    }
+    if (m.type === "state") {                      // 10X: 콜로니 위를 격자로 나눠 부분마다 세포 상태 판정
+      await initState();
+      const { g, W, H } = await decode(m.file);
+      self.postMessage({ type: "step", id: m.id, step: "mask" });
+      const r = await Confluency.measure(session, ort, g, W, H, m.umPerPx, (s) => self.postMessage({ type: "step", id: m.id, step: s }));
+      const st = await CellState.assess(stateSession, ort, stateHead, g, W, H, m.umPerPx, r, (k, n) => self.postMessage({ type: "step", id: m.id, step: `state ${k}/${n}` }));
+      last = { id: m.key, g, W, H, umPerPx: m.umPerPx };
+      const view = stateView(r, st, W);
+      self.postMessage({ type: "state", id: m.id, conf: r.conf, raw: r.raw, warn: r.warn, n: r.n, W: r.W, H: r.H, W0: W, H0: H, view, regions: st.regions.map(slim), patchUm: stateHead.patch_um, model: { backbone: stateHead.backbone, trained_on: stateHead.trained_on } }, [view.buffer]);
+      return;
+    }
+    if (m.type === "point") {                      // 결과 그림에서 누른 자리 하나 판정 (원본 좌표)
+      await initState();
+      if (!last || last.id !== m.key) { const d = await decode(m.file); last = { id: m.key, g: d.g, W: d.W, H: d.H, umPerPx: m.umPerPx }; }
+      const g = await CellState.at(stateSession, ort, stateHead, last.g, last.W, last.H, last.umPerPx, m.x, m.y);
+      self.postMessage({ type: "point", id: m.id, region: slim(g) });
       return;
     }
     if (m.type === "measure") {

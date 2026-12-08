@@ -86,6 +86,15 @@ dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--p
 dialog canvas { max-width: 92vw; max-height: 78vh; display: block; }
 dialog::backdrop { background: rgba(0,0,0,.6); }
 @media (max-width: 600px) { #rows td:nth-child(3), #results > table th:nth-child(3) { display: none; } canvas.thumb { width: 110px; } h1 { font-size: 22px; } }
+#cellstate { margin: 6px 0 18px; }
+#cellstate h3 { margin: 6px 0 10px; font-size: 16px; }
+#cellstate h4 { margin: 14px 0 4px; font-size: 14px; }
+.stat.cs-good .v { color: #1a9e5a; } .stat.cs-bad .v { color: #d6333b; } .stat.cs-over .v { color: #7b3fc4; }
+.alerts { list-style: none; padding: 0; margin: 10px 0 0; }
+.alerts li { padding: 8px 10px; border-radius: 6px; margin: 6px 0; border-left: 4px solid var(--line); background: var(--bg); }
+.alerts li.over { border-left-color: #7b3fc4; } .alerts li.bad { border-left-color: #d6333b; } .alerts li.good { border-left-color: #1a9e5a; } .alerts li.warn { border-left-color: #d48a00; } .alerts li.info { font-size: 13px; opacity: .85; }
+select.mag { display: block; margin-top: 4px; font: inherit; font-size: 12px; padding: 1px 4px; }
+td.cs { font-size: 13px; white-space: normal; }
 </style>
 </head>
 <body>
@@ -101,7 +110,7 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
   <p class="privacy" data-t="privacy"></p>
   <details class="scope">
     <summary data-t="scopeTitle"></summary>
-    <ul><li data-t="scope1"></li><li data-t="scope2"></li><li data-t="scope3"></li><li data-t="scope4"></li><li data-t="scope5"></li></ul>
+    <ul><li data-t="scope1"></li><li data-t="scope2"></li><li data-t="scope3"></li><li data-t="scope4"></li><li data-t="scope5"></li><li data-t="scope6"></li></ul>
   </details>
 
   <section class="card">
@@ -125,10 +134,12 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
       <div>
         <label class="radio"><input type="radio" name="scale" value="bar" checked> <span data-t="scaleBar"></span></label>
         <label class="f"><span data-t="scaleBarLen"></span><input id="barUm" type="number" value="200" min="1" step="1"></label>
+        <label class="f"><span data-t="scaleBarLen10"></span><input id="barUm10" type="number" value="100" min="1" step="1"></label>
       </div>
       <div>
         <label class="radio"><input type="radio" name="scale" value="umpx"> <span data-t="umpx"></span></label>
         <label class="f"><span data-t="umpxVal"></span><input id="umpx" type="number" step="0.001" min="0" disabled></label>
+        <label class="f"><span data-t="umpxVal10"></span><input id="umpx10" type="number" step="0.001" min="0" disabled></label>
       </div>
     </div>
   </section>
@@ -166,6 +177,18 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
         <div class="stat"><div class="k" data-t="nextDensity"></div><div class="v" id="next"></div></div>
       </div>
       <ul id="notes"></ul>
+    </div>
+    <div id="cellstate" hidden>
+      <h3><span data-t="csTitle"></span> <span id="csCount" class="small"></span></h3>
+      <div class="summary">
+        <div class="stat cs-good"><div class="k" data-t="csGood"></div><div class="v" id="csGood"></div></div>
+        <div class="stat cs-bad"><div class="k" data-t="csBad"></div><div class="v" id="csBad"></div></div>
+        <div class="stat cs-over"><div class="k" data-t="csOver"></div><div class="v" id="csOver"></div></div>
+      </div>
+      <ul id="csAlerts" class="alerts"></ul>
+      <h4 data-t="envTitle"></h4>
+      <ul id="csEnv"></ul>
+      <p id="csScope" class="small"></p>
     </div>
     <table>
       <thead><tr><th data-t="colImg"></th><th data-t="colConf"></th><th data-t="colFlags"></th><th data-t="colEye"></th></tr></thead>
@@ -208,7 +231,7 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
   </footer>
 </div>
 
-<dialog id="viewer"><div class="actions" style="justify-content:space-between;margin:0 0 8px"><span id="bigName" class="small"></span><button id="close" type="button">✕</button></div><canvas id="big"></canvas></dialog>
+<dialog id="viewer"><div class="actions" style="justify-content:space-between;margin:0 0 8px"><span><span id="bigName" class="small"></span><br><span id="bigPoint" class="small"></span></span><button id="close" type="button">✕</button></div><canvas id="big"></canvas></dialog>
 <script src="app.js"></script>
 <!-- 방문 수 집계(GoatCounter): 쿠키 없음. 방문한 페이지 주소·유입 경로만 보내며 사진과 측정값은 보내지 않는다. -->
 <script data-goatcounter="https://nathanielpark.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>

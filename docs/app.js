@@ -2,7 +2,7 @@
 "use strict";
 
 // ---------------- 설정 ----------------
-const APP_VERSION = "1.2.3";
+const APP_VERSION = "1.3.0";
 const ORT_VERSION = "1.29.0";
 const CDN = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
 const TIFF_LIBS = { pakoUrl: "https://cdn.jsdelivr.net/npm/pako@1.0.11/dist/pako_inflate.min.js", utifUrl: "https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js" };
@@ -20,6 +20,9 @@ const DEFAULTS = {
   step_min: 0.5, step_max: 3.0, density_min: 1.0e4, density_max: 4.0e4, plan_target: 0.75,
 };
 const FIELD_OK = [1500, 4000];      // 4X 사진 가로 실제 길이(µm)로 그럴듯한 범위. 벗어나면 '검증 범위 밖' 표시
+const FIELD_OK10 = [600, 1400];     // 10X 사진 가로 실제 길이(µm) 범위 (원 개발 현미경 약 987 µm)
+// 파일 이름으로 배율 짐작: "10x", "100x" → 10X / "4x", "40x" → 4X (밀도 표기 "1x10^4"는 무시)
+function magFromName(n) { if (/(?<![\d^x.])(10|100)x(?![\d^])/i.test(n)) return 10; if (/(?<![\d^x.])(4|40)x(?![\d^])/i.test(n)) return 4; return null; }
 
 // ---------------- 문구 ----------------
 const T = {
@@ -31,12 +34,34 @@ const T = {
     scope1: "연구용입니다. GMP 출하 판정이나 임상 결정에 쓰지 마세요.",
     scope2: "검증 범위: 인간 iPSC, single cell culture, 4X 위상차, 계대일(D6–D7), 한 실험실의 사진.",
     scope3: "연구자 판단 대비 평균 오차 4.4 pt, 최대 12.2 pt (사전에 나눠 둔 사진 12장). 연구자 판단 자체도 사람마다 다릅니다.",
+    scope6: "10X 사진을 함께 넣으면 콜로니별 세포 상태(good / bad / 과밀)를 판정합니다. 한 실험실·판정자 1명이 판정한 콜로니로 학습했고, 다른 실험실 사진에서는 확인하지 않았습니다. 연구용 참고입니다.",
     scope5: "bright field 이미지는 지원하지 않습니다. 공개 데이터 테스트에서 실제보다 크게 낮게 측정됐습니다(특히 confluency 30% 이상). 위상차(phase contrast) 사진을 올려 주세요.",
     scope4: "다음 파종 밀도 제안은 계산 모델이며, 실제로 밀도를 바꿔 심어 확인하지 않았습니다.",
     step1: "1. 사진 넣기", step1Help: "같은 plate를 같은 날 찍은 사진을 여러 장 넣으세요(권장 4장 이상). 한 plate 안에서도 사진마다 약 12%p 차이가 납니다.",
     drop: "사진을 끌어다 놓거나 눌러서 고르세요 (JPG, PNG, TIFF)",
     step2: "2. 사진 배율", scaleBar: "사진의 스케일 바로", scaleBarLen: "스케일 바 길이 (µm)", umpx: "µm/px 직접 입력", umpxVal: "µm/px",
-    scaleHelp: "사진 아래쪽의 검정 또는 흰색 가로 막대를 찾아 길이를 잽니다. 막대가 없으면 µm/px를 직접 넣어 주세요.",
+    scaleHelp: "사진 아래쪽의 검정 또는 흰색 가로 막대를 찾아 길이를 잽니다. 막대가 없으면 µm/px를 직접 넣어 주세요. 배율은 파일 이름(4x, 10x)으로 짐작하고, 이름에 없으면 4X로 봅니다. 결과 표에서 사진마다 바꿀 수 있습니다.",
+    scaleBarLen10: "10X 사진의 스케일 바 길이 (µm)", umpxVal10: "10X 사진의 µm/px",
+    colMag: "배율", rerun: "이 배율로 다시",
+    fieldInfo10: (w) => `10X · 시야 가로 약 ${w} µm`, flagRange10: "10X가 아닐 수 있음 (검증 범위 밖)",
+    csTitle: "세포 상태 (10X)", csCols: (n) => `검사한 부분 ${n}곳`, csGood: "good", csBad: "bad", csOver: "과밀", csTrans: "과밀→분화 진행 중",
+    csCell: (c) => `good ${c.good} · bad ${c.bad} · 과밀 ${c.over}곳`, csNone: "콜로니를 찾지 못함",
+    csEarly: "D3 이하(ROCK inhibitor 72시간 이내)입니다. 콜로니 외곽과 세포 모양만으로는 판정할 수 없는 시기라 아래 판정은 참고만 하세요.",
+    csAOver: (n) => `과밀로 보이는 부분 ${n}곳 — 계대가 필요합니다. 외곽 세포가 밀려나와 spiky해진 상태입니다. 즉시 계대하거나 콜로니 picking을 권합니다.`,
+    csATrans: (n) => `과밀에서 분화로 넘어가는 중으로 보이는 부분 ${n}곳 — 과밀 스트레스로 외곽 세포가 길쭉해지기 시작했습니다. 즉시 계대·picking을 권합니다.`,
+    csABad: (n) => `세포 상태 확인이 필요한 부분 ${n}곳 — 내부 cell-to-cell interaction 미흡이나 분화가 의심됩니다. 결과 그림의 빨간 칸을 직접 확인하고, 분화한 콜로니는 picking으로 제거하세요.`,
+    csAGood: "검사한 모든 부분의 세포 상태가 양호합니다.",
+    csFew: (n, N) => `조치가 필요해 보이는 부분이 ${n}곳(전체 ${N}곳 중)뿐입니다. 한두 곳은 잘못 표시될 수 있으니 결과 그림에서 해당 칸을 직접 확인하세요.`,
+    csHow: "결과 그림을 누르면 크게 열립니다. 칸 색: 초록 good · 빨강 bad · 보라 과밀. 큰 그림에서 궁금한 자리를 누르면 그 자리만 다시 판정합니다.",
+    csPoint: (v, p) => `누른 자리: ${v} (good ${p[0]} · bad ${p[1]} · 과밀 ${p[2]})`, csPointRun: "누른 자리 판정 중…",
+    envTitle: "배양 환경 점검",
+    envD7: "D7 이후에는 iPSC 특성상 세포 수가 급격히 늘고 대사 노폐물이 쌓여 pH가 낮아집니다. 배지 색을 확인하고 계대 시점을 점검하세요.",
+    envOverHigh: (m) => `4X 면적 비율 평균 ${m}%로 허용 상한보다 높고 과밀 콜로니가 있습니다. 다음 계대에서는 배양 일수를 줄이거나 seeding density를 낮추세요.`,
+    envLowBad: (m) => `계대일인데 4X 면적 비율 평균이 ${m}%로 낮고 상태가 부족한 콜로니가 있습니다. 배양을 하루 더 늘리기보다, 다음에는 seeding density를 높이고 배양 일수를 줄이는 쪽을 권합니다.`,
+    envDebris: "debris가 많은 사진은 debris가 없는 부분의 세포로 판단하세요. 기록·보고나 다른 용도로 쓸 사진은 DPBS로 wash한 뒤 다시 촬영하는 것이 좋습니다.",
+    env4xOnly: "면적 비율과 seeding density 제안에는 같은 날 찍은 4X 사진이 필요합니다.",
+    csScope: (h) => `판정 모델: 판정자가 표시한 ${h.trained_on.n}개 지점(good ${h.trained_on.counts.good} · bad ${h.trained_on.counts.bad} · 과밀 ${h.trained_on.counts.over}, ${h.trained_on.plates}개 plate)로 학습. 처음 보는 plate로 검증했을 때 good 대 조치 필요 AUC ${h.cv.auc_action.toFixed(3)}, bad 대 과밀 AUC ${h.cv.auc_bad_vs_over.toFixed(2)}. 사진 전체를 격자로 나눠 판정했을 때, 판정자가 표시한 지점 기준으로 조치 필요 부분을 찾은 비율 ${Math.round(h.region.sens * 100)}%, good 부분을 good으로 본 비율 ${Math.round(h.region.spec * 100)}%. 한 실험실 사진으로만 검증했습니다.`,
+    csLoading: "세포 상태 모델을 불러오는 중… (처음 한 번)",
     step3: "3. 배양 정보 (선택)", seeded: "이번 파종 밀도 (cells/cm²)", method: "배양 방식", single: "single cell", clump: "clump",
     day: "배양 일차 (비우면 계대일)", run: "측정하기", running: "측정 중…", loading: "측정 엔진을 불러오는 중…",
     results: "결과", colImg: "사진", colConf: "면적 비율", colFlags: "확인할 점", colEye: "연구자 판단 %",
@@ -96,12 +121,34 @@ const T = {
     scope1: "Research use only. Do not use for GMP release or clinical decisions.",
     scope2: "Validated on: human iPSC, single-cell culture, 4X phase contrast, passage day (D6–D7), images from one lab.",
     scope3: "Mean error 4.4 pt (max 12.2 pt) against a researcher's visual estimate on 12 held-out images. Visual estimates also differ between people.",
+    scope6: "If you also add 10X images, each colony's cell state (good / bad / over-confluent) is judged. The model was trained on colonies labeled by one researcher in one lab and has not been checked on images from other labs. For research reference only.",
+    scaleBarLen10: "Scale bar length on 10X images (µm)", umpxVal10: "µm/px of 10X images",
+    colMag: "Mag.", rerun: "Re-run at this magnification",
+    fieldInfo10: (w) => `10X · field width about ${w} µm`, flagRange10: "May not be 10X (outside validated range)",
+    csTitle: "Cell state (10X)", csCols: (n) => `${n} regions checked`, csGood: "good", csBad: "bad", csOver: "over-confluent", csTrans: "over-confluent → differentiating",
+    csCell: (c) => `good ${c.good} · bad ${c.bad} · over ${c.over}`, csNone: "No colony found",
+    csEarly: "Day 3 or earlier (within 72 h of ROCK inhibitor). Colony edges and cell shape cannot be judged yet, so treat the result below as reference only.",
+    csAOver: (n) => `${n} regions look over-confluent — passage needed. Edge cells are being pushed out and look spiky. Passage now or pick colonies.`,
+    csATrans: (n) => `${n} regions look like they are moving from over-confluence into differentiation — edge cells are starting to elongate under crowding stress. Passage or pick now.`,
+    csABad: (n) => `${n} regions need a closer look — weak cell-to-cell interaction or suspected differentiation. Check the red tiles in the result image, and pick out differentiated colonies.`,
+    csAGood: "All checked regions look healthy.",
+    csFew: (n, N) => `Only ${n} of ${N} regions look like they need action. One or two can be false alarms, so check those tiles in the result image.`,
+    csHow: "Click a result image to enlarge it. Tile colors: green good · red bad · purple over-confluent. In the large view, click any spot to judge just that spot.",
+    csPoint: (v, p) => `Clicked spot: ${v} (good ${p[0]} · bad ${p[1]} · over ${p[2]})`, csPointRun: "Judging the clicked spot…",
+    envTitle: "Culture check",
+    envD7: "From day 7, iPSC numbers rise sharply and metabolic waste builds up, lowering the pH. Check the medium color and the passage timing.",
+    envOverHigh: (m) => `Mean 4X confluency is ${m}%, above the upper limit, and there are over-confluent colonies. Next time, shorten the culture days or lower the seeding density.`,
+    envLowBad: (m) => `It is passage day, but mean 4X confluency is only ${m}% and some colonies are not in good shape. Rather than culturing one more day, raise the seeding density and shorten the culture days next time.`,
+    envDebris: "If an image has a lot of debris, judge the cells in a debris-free area. For records, reports or other uses, wash with DPBS and take the image again.",
+    env4xOnly: "Confluency and the seeding-density suggestion need 4X images taken on the same day.",
+    csScope: (h) => `Model: trained on ${h.trained_on.n} rater-marked spots (good ${h.trained_on.counts.good} · bad ${h.trained_on.counts.bad} · over ${h.trained_on.counts.over}, ${h.trained_on.plates} plates). On unseen plates: good vs action-needed AUC ${h.cv.auc_action.toFixed(3)}, bad vs over-confluent AUC ${h.cv.auc_bad_vs_over.toFixed(2)}. Judging whole images tile by tile, against the points the rater marked: action-needed regions found ${Math.round(h.region.sens * 100)}%, good regions kept good ${Math.round(h.region.spec * 100)}%. Validated on one lab's images only.`,
+    csLoading: "Loading the cell-state model… (first time only)",
     scope5: "Bright-field images are not supported: in a public-data test they read far lower than the labels (especially above 30% confluency). Please use phase-contrast images.",
     scope4: "The seeding-density suggestion comes from a calculation model and has not been tested by actually seeding at the suggested density.",
     step1: "1. Add images", step1Help: "Add several images of the same plate taken on the same day (4 or more recommended). Images of one plate differ by about 12 pt.",
     drop: "Drop images here or click to choose (JPG, PNG, TIFF)",
     step2: "2. Image scale", scaleBar: "From the scale bar", scaleBarLen: "Scale bar length (µm)", umpx: "Enter µm/px", umpxVal: "µm/px",
-    scaleHelp: "Finds the solid black or white horizontal bar near the bottom of the image and measures its length. If there is no bar, enter µm/px.",
+    scaleHelp: "Finds the solid black or white horizontal bar near the bottom of the image and measures its length. If there is no bar, enter µm/px. The magnification is guessed from the file name (4x, 10x); if the name has neither, 4X is assumed. You can change it per image in the results table.",
     step3: "3. Culture info (optional)", seeded: "Seeding density this passage (cells/cm²)", method: "Culture method", single: "single cell", clump: "clump",
     day: "Day after seeding (blank = passage day)", run: "Measure", running: "Measuring…", loading: "Loading the measurement engine…",
     results: "Results", colImg: "Image", colConf: "Confluency", colFlags: "Check", colEye: "Researcher estimate %",
@@ -337,7 +384,7 @@ function engine() {
     if (m.type === "step") { const r = state.rows.find((x) => x.id === m.id); if (r) { r.stepName = m.step; } return; }
     const p = pending.get(m.id); if (p) { pending.delete(m.id); p(m); }
   };
-  ready = new Promise((res) => { pending.set("init", res); worker.postMessage({ type: "init", cfg: Object.assign({ modelUrl: new URL("colony_unet.onnx", location.href).href }, ENGINE) }); });
+  ready = new Promise((res) => { pending.set("init", res); worker.postMessage({ type: "init", cfg: Object.assign({ modelUrl: new URL("colony_unet.onnx", location.href).href, stateModelUrl: new URL("cellstate_backbone.onnx", location.href).href, stateHeadUrl: new URL("cellstate_head.json", location.href).href }, ENGINE) }); });
   return ready;
 }
 const ask = (msg) => new Promise((res) => { const id = ++seq; pending.set(id, res); worker.postMessage(Object.assign({ id }, msg)); });
@@ -347,31 +394,31 @@ async function run() {
   const c = readCfg(); if (!c) return; cfg = c; saveCfg(cfg);
   $("#run").disabled = true; $("#status").textContent = t("loading");
   await engine();
-  state.rows = state.files.map((f, i) => ({ id: "r" + i, file: f, name: f.name }));
+  state.rows = state.files.map((f, i) => ({ id: "r" + i, file: f, name: f.name, mag: magFromName(f.name) || 4 }));
   state.done = false; planDirty = false; renderResults();
-  const mode = document.querySelector("input[name=scale]:checked").value;
-  const barUm = parseFloat($("#barUm").value), umpx = parseFloat($("#umpx").value);
   for (const r of state.rows) {
     $("#status").textContent = `${t("running")} ${state.rows.indexOf(r) + 1}/${state.rows.length}`;
-    const pr = await ask({ type: "probe", file: r.file });
-    if (pr.type === "error") { r.error = pr.message; renderResults(); continue; }
-    r.W0 = pr.W; r.H0 = pr.H;
-    if (pr.umMeta) {                       // TIFF 메타데이터에 µm/px가 있으면 그 값을 씀
-      r.umPerPx = pr.umMeta; r.meta = true;
-    } else if (mode === "bar") {
-      if (!pr.barPx || !(barUm > 0)) { r.noBar = true; renderResults(); continue; }
-      r.umPerPx = barUm / pr.barPx;
-    } else {
-      if (!(umpx > 0)) { r.noBar = true; renderResults(); continue; }
-      r.umPerPx = umpx;
-    }
-    r.field = r.umPerPx * r.W0;
-    r.outRange = r.field < FIELD_OK[0] || r.field > FIELD_OK[1];
-    const res = await ask({ type: "measure", file: r.file, umPerPx: r.umPerPx });
-    if (res.type === "error") r.error = res.message; else Object.assign(r, res);
-    renderResults();
+    await runRow(r);
   }
   state.done = true; $("#status").textContent = ""; $("#run").disabled = false; renderResults();
+}
+// 사진 한 장: 배율에 맞는 스케일로 µm/px를 정하고, 4X는 면적 비율, 10X는 면적 + 콜로니별 세포 상태
+async function runRow(r) {
+  ["conf", "raw", "warn", "n", "view", "W", "H", "error", "noBar", "outRange", "regions", "meta", "eye"].forEach((k) => { if (k !== "eye" || r.mag === 10) delete r[k]; });
+  const mode = document.querySelector("input[name=scale]:checked").value, ten = r.mag === 10;
+  const barLen = parseFloat($(ten ? "#barUm10" : "#barUm").value), umpx = parseFloat($(ten ? "#umpx10" : "#umpx").value);
+  const pr = await ask({ type: "probe", file: r.file });
+  if (pr.type === "error") { r.error = pr.message; renderResults(); return; }
+  r.W0 = pr.W; r.H0 = pr.H;
+  if (pr.umMeta) { r.umPerPx = pr.umMeta; r.meta = true; }            // TIFF 메타데이터에 µm/px가 있으면 그 값을 씀
+  else if (mode === "bar") { if (!pr.barPx || !(barLen > 0)) { r.noBar = true; renderResults(); return; } r.umPerPx = barLen / pr.barPx; }
+  else { if (!(umpx > 0)) { r.noBar = true; renderResults(); return; } r.umPerPx = umpx; }
+  r.field = r.umPerPx * r.W0;
+  const ok = ten ? FIELD_OK10 : FIELD_OK; r.outRange = r.field < ok[0] || r.field > ok[1];
+  if (ten && !state.stateLoaded) $("#status").textContent = t("csLoading");
+  const res = await ask({ type: ten ? "state" : "measure", file: r.file, umPerPx: r.umPerPx, key: r.id });
+  if (res.type === "error") r.error = res.message; else { Object.assign(r, res); if (ten) { state.stateLoaded = true; state.stateModel = res.model; } }
+  renderResults();
 }
 
 function renderResults() {
@@ -382,8 +429,8 @@ function renderResults() {
     const flags = [];
     if (r.noBar) flags.push(t("flagNoBar"));
     if (r.warn) flags.push(t("flagWarn"));
-    if (r.outRange) flags.push(t("flagRange"));
-    if (r.field) flags.push(T[lang].fieldInfo(fmt(r.field), r.meta));
+    if (r.outRange) flags.push(t(r.mag === 10 ? "flagRange10" : "flagRange"));
+    if (r.field) flags.push(r.mag === 10 ? T[lang].fieldInfo10(fmt(r.field)) : T[lang].fieldInfo(fmt(r.field), r.meta));
     if (r.error) flags.push(t("err") + ": " + r.error);
     const td0 = document.createElement("td");
     if (r.view) {
@@ -393,17 +440,26 @@ function renderResults() {
     }
     const nm = document.createElement("div"); nm.className = "fname"; nm.textContent = `#${i + 1} ${r.name}`; td0.appendChild(nm);
     const td1 = document.createElement("td"); td1.className = "num";
-    td1.textContent = r.conf !== undefined ? (r.conf * 100).toFixed(1) + "%" : r.error || r.noBar ? "–" : "…";
+    if (r.mag === 10 && r.regions) { const c = countCols([r]); td1.textContent = r.regions.length ? T[lang].csCell(c) : t("csNone"); td1.className = "num cs"; }
+    else td1.textContent = r.conf !== undefined ? (r.conf * 100).toFixed(1) + "%" : r.error || r.noBar ? "–" : "…";
+    const sel = document.createElement("select"); sel.className = "mag";
+    [4, 10].forEach((m) => { const o = document.createElement("option"); o.value = m; o.textContent = m + "X"; if (r.mag === m) o.selected = true; sel.appendChild(o); });
+    sel.title = t("rerun"); sel.disabled = !state.done;
+    sel.onchange = async () => { r.mag = +sel.value; state.done = false; renderResults(); $("#status").textContent = t("running"); await runRow(r); state.done = true; $("#status").textContent = ""; renderResults(); };
+    td0.appendChild(sel);
     const td2 = document.createElement("td"); td2.textContent = flags.join(" · ");
     const td3 = document.createElement("td");
-    const inp = document.createElement("input"); inp.type = "number"; inp.min = 0; inp.max = 100; inp.step = 1; inp.className = "eye";
-    inp.value = r.eye ?? ""; inp.oninput = () => { r.eye = inp.value === "" ? undefined : +inp.value; };
-    td3.appendChild(inp);
+    if (r.mag !== 10) {
+      const inp = document.createElement("input"); inp.type = "number"; inp.min = 0; inp.max = 100; inp.step = 1; inp.className = "eye";
+      inp.value = r.eye ?? ""; inp.oninput = () => { r.eye = inp.value === "" ? undefined : +inp.value; };
+      td3.appendChild(inp);
+    }
     [td0, td1, td2, td3].forEach((td) => tr.appendChild(td));
     tb.appendChild(tr);
   });
-  const ok = state.rows.filter((r) => r.conf !== undefined);
+  const ok = state.rows.filter((r) => r.conf !== undefined && r.mag !== 10);
   const sum = $("#summary");
+  renderCellState(ok);
   if (!state.done || !ok.length) { sum.hidden = true; $("#plan").hidden = true; return; }
   const seeded = parseFloat($("#seeded").value) || null, dayV = $("#day").value.trim(), day = dayV === "" ? null : parseFloat(dayV);
   const a = advise(ok.map((r) => r.conf), seeded, $("#method").value, day, ok.filter((r) => r.warn).length, cfg);
@@ -419,11 +475,65 @@ function renderResults() {
   renderPlan(a, seeded, day);
 }
 
+function countCols(rows) {                           // 부분(칸) 단위 집계
+  const c = { good: 0, bad: 0, over: 0, trans: 0, overOnly: 0, badOnly: 0, n: 0 };
+  rows.forEach((r) => (r.regions || []).forEach((k) => {
+    c[k.verdict]++; c.n++;
+    if (k.transition) c.trans++; else if (k.verdict === "over") c.overOnly++; else if (k.verdict === "bad") c.badOnly++;
+  }));
+  return c;
+}
+function renderCellState(rows4) {
+  const box = $("#cellstate"), ten = state.rows.filter((r) => r.mag === 10 && r.regions);
+  if (!state.done || !ten.length) { box.hidden = true; return; }
+  box.hidden = false;
+  const c = countCols(ten), dayV = $("#day").value.trim(), day = dayV === "" ? null : parseFloat(dayV);
+  $("#csCount").textContent = T[lang].csCols(c.n);
+  $("#csGood").textContent = c.good; $("#csBad").textContent = c.bad; $("#csOver").textContent = c.over;
+  const al = [];
+  if (day !== null && day <= 3) al.push(["warn", t("csEarly")]);
+  const act = c.bad + c.over;
+  if (act && act <= Math.max(1, Math.round(c.n * 0.1))) al.push(["warn", T[lang].csFew(act, c.n)]);   // good 부분도 약 10%는 잘못 표시됨
+  else {
+    if (c.overOnly) al.push(["over", T[lang].csAOver(c.overOnly)]);
+    if (c.trans) al.push(["over", T[lang].csATrans(c.trans)]);
+    if (c.badOnly) al.push(["bad", T[lang].csABad(c.badOnly)]);
+  }
+  if (c.n && !act) al.push(["good", t("csAGood")]);
+  al.push(["info", t("csHow")]);
+  $("#csAlerts").innerHTML = ""; al.forEach(([k, s]) => { const li = document.createElement("li"); li.className = "al " + k; li.textContent = s; $("#csAlerts").appendChild(li); });
+  const env = [], m = rows4.length ? rows4.reduce((a, r) => a + r.conf, 0) / rows4.length : null, cyc = cfg["cycle_" + $("#method").value];
+  if (day !== null && day >= 7) env.push(t("envD7"));
+  if (m !== null && m > cfg.target_high && c.over) env.push(T[lang].envOverHigh((m * 100).toFixed(1)));
+  if (m !== null && m < cfg.target_low && (day === null || day >= cyc) && (c.bad || c.trans)) env.push(T[lang].envLowBad((m * 100).toFixed(1)));
+  if (!rows4.length) env.push(t("env4xOnly"));
+  env.push(t("envDebris"));
+  $("#csEnv").innerHTML = ""; env.forEach((s) => { const li = document.createElement("li"); li.textContent = s; $("#csEnv").appendChild(li); });
+  $("#csScope").textContent = state.stateHead ? T[lang].csScope(state.stateHead) : "";
+}
+
+let viewRow = null;
 function openView(r) {
-  const d = $("#viewer"), cv = $("#big");
+  const d = $("#viewer"), cv = $("#big"); viewRow = r;
   cv.width = r.W; cv.height = r.H; cv.getContext("2d").putImageData(new ImageData(r.view, r.W, r.H), 0, 0);
-  $("#bigName").textContent = `${r.name} — ${(r.conf * 100).toFixed(1)}%`;
+  cv.style.cursor = r.regions ? "crosshair" : "";
+  $("#bigName").textContent = r.mag === 10 && r.regions ? `${r.name} — 10X · ${T[lang].csCell(countCols([r]))}` : `${r.name} — ${(r.conf * 100).toFixed(1)}%`;
+  $("#bigPoint").textContent = "";
   d.showModal();
+}
+async function viewClick(e) {                        // 큰 그림에서 누른 자리 하나만 판정 (10X)
+  const r = viewRow, cv = $("#big"); if (!r || !r.regions) return;
+  const b = cv.getBoundingClientRect(), mx = (e.clientX - b.left) / b.width * r.W, my = (e.clientY - b.top) / b.height * r.H;
+  const k = r.W0 / r.W, x = mx * k, y = my * k;
+  $("#bigPoint").textContent = t("csPointRun");
+  const res = await ask({ type: "point", file: r.file, umPerPx: r.umPerPx, key: r.id, x, y });
+  if (viewRow !== r) return;
+  if (res.type === "error") { $("#bigPoint").textContent = res.message; return; }
+  const g = res.region, name = g.transition ? t("csTrans") : t({ good: "csGood", bad: "csBad", over: "csOver" }[g.verdict]);
+  $("#bigPoint").textContent = T[lang].csPoint(name, g.p.map((v) => v.toFixed(2)));
+  const ctx = cv.getContext("2d"), h = state.stateHead ? state.stateHead.patch_um / r.umPerPx / k / 2 : 20, c = { good: "#1a9e5a", bad: "#d6333b", over: "#7b3fc4" }[g.verdict];
+  ctx.lineWidth = Math.max(2, r.W / 300); ctx.strokeStyle = "#fff"; ctx.strokeRect(mx - h - 1, my - h - 1, 2 * h + 2, 2 * h + 2);
+  ctx.strokeStyle = c; ctx.strokeRect(mx - h, my - h, 2 * h, 2 * h);
 }
 
 // ---------------- 피드백 (숫자와 문장만) ----------------
@@ -432,7 +542,9 @@ function feedbackText() {
   const lines = [
     `tool: culture-assist web ${APP_VERSION} (onnxruntime-web ${ORT_VERSION})`,
     `images: ${rows.length}`,
-    ...rows.map((r, i) => `#${i + 1} measured ${(r.conf * 100).toFixed(1)}% | researcher ${r.eye ?? "-"}% | field ${Math.round(r.field || 0)} µm${r.warn ? " | uneven bg" : ""}`),
+    ...rows.map((r, i) => r.mag === 10
+      ? `#${i + 1} 10X regions ${r.regions ? (({ good, bad, over, trans }) => `${r.regions.length} (good ${good} bad ${bad} over ${over} trans ${trans})`)(countCols([r])) : "-"} | field ${Math.round(r.field || 0)} µm`
+      : `#${i + 1} measured ${(r.conf * 100).toFixed(1)}% | researcher ${r.eye ?? "-"}% | field ${Math.round(r.field || 0)} µm${r.warn ? " | uneven bg" : ""}`),
     `microscope: ${$("#fbMic").value}`, `objective: ${$("#fbObj").value}`, `cells: ${$("#fbCell").value}`,
     `method: ${$("#method").value} | day: ${$("#day").value || "passage"}`,
     `comment: ${$("#fbCom").value}`,
@@ -490,9 +602,10 @@ document.addEventListener("DOMContentLoaded", () => {
   dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove("over"); setFiles(e.dataTransfer.files); };
   document.querySelectorAll("input[name=scale]").forEach((r) => (r.onchange = () => {
     const bar = $("input[name=scale]:checked").value === "bar";
-    $("#barUm").disabled = !bar; $("#umpx").disabled = bar;
+    $("#barUm").disabled = !bar; $("#umpx").disabled = bar; $("#barUm10").disabled = !bar; $("#umpx10").disabled = bar;
   }));
   $("#run").onclick = run;
+  fetch("cellstate_head.json").then((r) => r.json()).then((h) => { state.stateHead = h; }).catch(() => { /* 없으면 10X 판정 설명만 빠짐 */ });
   document.querySelectorAll("[data-ex]").forEach((b) => (b.onclick = () => loadExample(b.dataset.ex)));
   ["#seeded", "#method", "#day"].forEach((s) => ($(s).oninput = () => state.done && renderResults()));
   CFG_FIELDS.forEach(([id]) => ($(id).onchange = () => { const c = readCfg(); if (c) { cfg = c; saveCfg(cfg); if (state.done) renderResults(); } }));
@@ -505,5 +618,6 @@ document.addEventListener("DOMContentLoaded", () => {
   $("#send").onclick = sendFeedback;
   $("#copyFb").onclick = async () => { try { await navigator.clipboard.writeText(feedbackText()); $("#copyFb").textContent = t("copied"); setTimeout(() => ($("#copyFb").textContent = t("copy")), 1500); } catch { /* 복사 실패 시 무시 */ } };
   $("#close").onclick = () => $("#viewer").close();
+  $("#big").addEventListener("click", viewClick);
   if (new URLSearchParams(location.search).has("lang")) { lang = new URLSearchParams(location.search).get("lang") === "en" ? "en" : "ko"; applyLang(); }
 });

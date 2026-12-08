@@ -263,5 +263,5 @@
     return { conf, raw, leak: raw - conf, warn: raw - conf > LEAK_WARN, n: label(keep, W, H).n, mask: keep, zone, gs, W, H };
   }
 
-  root.Confluency = { UM, FIELD_4X, toGray, rescale255, findScaleBar, measure, _t: { resize, gaussian, uniform, percentile, label, fillHoles, openRect, roundHalfEven } };
+  root.Confluency = { UM, FIELD_4X, toGray, rescale255, findScaleBar, measure, _t: { resize, BILINEAR, BOX, gaussian, uniform, percentile, label, fillHoles, openRect, roundHalfEven } };
 })(typeof window !== "undefined" ? window : globalThis);
