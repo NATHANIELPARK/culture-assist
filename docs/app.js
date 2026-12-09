@@ -2,7 +2,7 @@
 "use strict";
 
 // ---------------- 설정 ----------------
-const APP_VERSION = "1.3.1";
+const APP_VERSION = "1.3.2";
 const ORT_VERSION = "1.29.0";
 const CDN = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
 const TIFF_LIBS = { pakoUrl: "https://cdn.jsdelivr.net/npm/pako@1.0.11/dist/pako_inflate.min.js", utifUrl: "https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js" };
@@ -62,7 +62,7 @@ const T = {
     envLowBad: (m) => `계대일인데 4X 면적 비율 평균이 ${m}%로 낮고 상태가 부족한 콜로니가 있습니다. 배양을 하루 더 늘리기보다, 다음에는 seeding density를 높이고 배양 일수를 줄이는 쪽을 권합니다.`,
     envDebris: "debris가 많은 사진은 debris가 없는 부분의 세포로 판단하세요. 기록·보고나 다른 용도로 쓸 사진은 DPBS로 wash한 뒤 다시 촬영하는 것이 좋습니다.",
     env4xOnly: "면적 비율과 seeding density 제안에는 같은 날 찍은 4X 사진이 필요합니다.",
-    csScope: (h) => `판정 모델: 판정자가 표시한 ${h.trained_on.n}개 지점(good ${h.trained_on.counts.good} · bad ${h.trained_on.counts.bad} · 과밀 ${h.trained_on.counts.over}, ${h.trained_on.plates}개 plate)로 학습. 처음 보는 plate로 검증했을 때 good 대 조치 필요 AUC ${h.cv.auc_action.toFixed(3)}, bad 대 과밀 AUC ${h.cv.auc_bad_vs_over.toFixed(2)}. 사진 전체를 격자로 나눠 판정했을 때, 판정자가 표시한 지점 기준으로 조치 필요 부분을 찾은 비율 ${Math.round(h.region.sens * 100)}%, good 부분을 good으로 본 비율 ${Math.round(h.region.spec * 100)}%. 한 실험실 사진으로만 검증했습니다.`,
+    csScope: (h) => `판정 모델: 판정자가 표시한 ${h.trained_on.n}개 지점(good ${h.trained_on.counts.good} · bad ${h.trained_on.counts.bad} · 과밀 ${h.trained_on.counts.over}, ${h.trained_on.plates}개 plate)로 학습. 처음 보는 plate로 검증했을 때 good 대 조치 필요 AUC ${h.cv.auc_action.toFixed(3)}, bad 대 과밀 AUC ${h.cv.auc_bad_vs_over.toFixed(2)}. 사진 전체를 격자로 나눠 판정했을 때, 판정자가 표시한 지점 기준으로 조치 필요 부분을 찾은 비율 ${Math.round(h.region.sens * 100)}%, good 부분을 good으로 본 비율 ${Math.round(h.region.spec * 100)}%. 콜로니 외곽은 더 확실할 때만 표시해 정상 외곽의 ${Math.round(h.region.rim_good_ok * 100)}%를 good으로 보고, 외곽의 과밀은 ${Math.round(h.region.rim_over * 100)}%를 찾습니다. 한 실험실 사진으로만 검증했습니다.`,
     csLoading: "세포 상태 모델을 불러오는 중… (처음 한 번)",
     csCell: (c) => `good ${c.good} · bad ${c.bad} · 과밀 ${c.over}곳` + (c.edge ? ` · 외곽 ${c.edge}곳(직접 확인)` : ""),
     csHold: "D3 이하 — 판정 보류 (ROCK inhibitor 72시간 이내)",
@@ -70,6 +70,9 @@ const T = {
     csEdge: (n) => `콜로니 외곽 ${n}곳은 회색으로 표시하고 집계에서 뺐습니다. 지금 모델은 정상 콜로니의 외곽 학습 자료가 부족해 외곽을 잘못 경고하는 경향이 있습니다. 과밀은 주로 외곽에서 보이니, 외곽 세포가 밀려나오는지는 직접 확인하세요.`,
     mixedDays: (ds, d, n) => `사진 날짜가 섞여 있습니다(${ds.map((x) => "D" + x).join(", ")}). 면적 비율·계대 판단·파종 밀도는 가장 늦은 D${d}의 4X 사진 ${n}장으로만 계산했습니다.`,
     otherDay: (d) => `D${d} — 계대 판단에서 제외(가장 늦은 날만 사용)`,
+    earlyDay: (d) => `D${d} — 콜로니 형성 전: 세포가 뭉친 부분만 세고 낱개 세포는 세지 않습니다`,
+    earlyNote: "D2 이하 사진은 single cell이 아직 콜로니를 이루기 전이라, 면적 비율은 '세포가 뭉쳐 콜로니가 되기 시작한 부분'만 셉니다. 부착률이나 세포가 바닥을 덮은 정도를 재는 값이 아니며, 계대 판단은 D3 이후 사진으로 하세요.",
+    singleNote: "면적 비율은 콜로니만 셉니다. 주변에 다른 세포가 없어 아직 콜로니를 이루지 못하고 납작하게 퍼진 single cell(대개 iPSC)은 세지 않고, 콜로니를 이루면 그때부터 셉니다.",
     step3: "3. 배양 정보 (선택)", seeded: "이번 파종 밀도 (cells/cm²)", method: "배양 방식", single: "single cell", clump: "clump",
     day: "배양 일차 (비우면 계대일)", run: "측정하기", running: "측정 중…", loading: "측정 엔진을 불러오는 중…",
     results: "결과", colImg: "사진", colConf: "면적 비율", colFlags: "확인할 점", colEye: "연구자 판단 %",
@@ -149,7 +152,7 @@ const T = {
     envLowBad: (m) => `It is passage day, but mean 4X confluency is only ${m}% and some colonies are not in good shape. Rather than culturing one more day, raise the seeding density and shorten the culture days next time.`,
     envDebris: "If an image has a lot of debris, judge the cells in a debris-free area. For records, reports or other uses, wash with DPBS and take the image again.",
     env4xOnly: "Confluency and the seeding-density suggestion need 4X images taken on the same day.",
-    csScope: (h) => `Model: trained on ${h.trained_on.n} rater-marked spots (good ${h.trained_on.counts.good} · bad ${h.trained_on.counts.bad} · over ${h.trained_on.counts.over}, ${h.trained_on.plates} plates). On unseen plates: good vs action-needed AUC ${h.cv.auc_action.toFixed(3)}, bad vs over-confluent AUC ${h.cv.auc_bad_vs_over.toFixed(2)}. Judging whole images tile by tile, against the points the rater marked: action-needed regions found ${Math.round(h.region.sens * 100)}%, good regions kept good ${Math.round(h.region.spec * 100)}%. Validated on one lab's images only.`,
+    csScope: (h) => `Model: trained on ${h.trained_on.n} rater-marked spots (good ${h.trained_on.counts.good} · bad ${h.trained_on.counts.bad} · over ${h.trained_on.counts.over}, ${h.trained_on.plates} plates). On unseen plates: good vs action-needed AUC ${h.cv.auc_action.toFixed(3)}, bad vs over-confluent AUC ${h.cv.auc_bad_vs_over.toFixed(2)}. Judging whole images tile by tile, against the points the rater marked: action-needed regions found ${Math.round(h.region.sens * 100)}%, good regions kept good ${Math.round(h.region.spec * 100)}%. Colony-edge tiles are flagged only when the model is more certain: ${Math.round(h.region.rim_good_ok * 100)}% of healthy edges stay good and ${Math.round(h.region.rim_over * 100)}% of over-confluent edges are found. Validated on one lab's images only.`,
     csLoading: "Loading the cell-state model… (first time only)",
     csCell: (c) => `good ${c.good} · bad ${c.bad} · over ${c.over}` + (c.edge ? ` · edge ${c.edge} (check yourself)` : ""),
     csHold: "Day 3 or earlier — not judged (within 72 h of ROCK inhibitor)",
@@ -157,6 +160,9 @@ const T = {
     csEdge: (n) => `${n} colony-edge regions are shown in grey and left out of the counts. The current model has too few healthy colony edges in its training data and tends to flag edges wrongly. Over-confluence shows mostly at the edge, so check by eye whether edge cells are being pushed out.`,
     mixedDays: (ds, d, n) => `Images from different days (${ds.map((x) => "D" + x).join(", ")}). Confluency, the passage decision and the seeding suggestion use only the ${n} 4X images from the latest day, D${d}.`,
     otherDay: (d) => `D${d} — left out of the passage decision (latest day only)`,
+    earlyDay: (d) => `D${d} — before colonies form: only clustered cells are counted, not single cells`,
+    singleNote: "Confluency counts colonies only. Flattened single cells that have not formed a colony yet (usually iPSCs with no neighbors nearby) are not counted until they form one.",
+    earlyNote: "Day 2 or earlier: single cells have not formed colonies yet, so confluency counts only where cells have started to cluster into colonies. It does not measure attachment or how much of the surface the cells cover; make passage decisions from day 3 onward.",
     scope5: "Bright-field images are not supported: in a public-data test they read far lower than the labels (especially above 30% confluency). Please use phase-contrast images.",
     scope4: "The seeding-density suggestion comes from a calculation model and has not been tested by actually seeding at the suggested density.",
     step1: "1. Add images", step1Help: "Add several images of the same plate taken on the same day (4 or more recommended). Images of one plate differ by about 12 pt.",
@@ -449,6 +455,7 @@ function renderResults() {
     if (r.outRange) flags.push(t(r.mag === 10 ? "flagRange10" : "flagRange"));
     if (r.field) flags.push(r.mag === 10 ? T[lang].fieldInfo10(fmt(r.field)) : T[lang].fieldInfo(fmt(r.field), r.meta));
     if (r.mag !== 10 && last4 !== null && r.day !== last4 && r.conf !== undefined) flags.push(T[lang].otherDay(r.day ?? "?"));
+    if (r.mag !== 10 && r.day !== null && r.day !== undefined && r.day <= 2 && r.conf !== undefined) flags.push(T[lang].earlyDay(r.day));
     if (r.error) flags.push(t("err") + ": " + r.error);
     const td0 = document.createElement("td");
     if (r.view) {
@@ -489,6 +496,8 @@ function renderResults() {
   $("#next").textContent = a.next ? fmt(a.next) + " cells/cm²" : "–";
   const ul = $("#notes"); ul.innerHTML = "";
   if (last4 !== null) a.notes.unshift(T[lang].mixedDays(days4, last4, ok.length));
+  if (day !== null && day <= 2) a.notes.unshift(t("earlyNote"));
+  a.notes.push(t("singleNote"));
   a.notes.forEach((n) => { const li = document.createElement("li"); li.textContent = n; ul.appendChild(li); });
   state.advice = a;
   renderPlan(a, seeded, day);

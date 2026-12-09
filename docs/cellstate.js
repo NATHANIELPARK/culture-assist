@@ -93,8 +93,9 @@
     const sx = W0 / W, sy = H0 / H;
     return { pts0: pts.map(([x, y, cv]) => [(x + 0.5) * sx, (y + 0.5) * sy, cv]), step0: step * sx };
   }
-  function judge(p, head) {                            // 한 부분: good 확률이 thr 미만이면 bad/과밀 중 큰 쪽
-    const thr = (head.agg && head.agg.thr) || 0.5;
+  function judge(p, head, rim) {                       // 한 부분: good 확률이 thr 미만이면 bad/과밀 중 큰 쪽
+    // 외곽 칸(조각의 60% 미만이 콜로니)은 정상 외곽도 조치 필요로 보이기 쉬워 더 확실할 때만 표시 (외곽 good 오경보 27% → 4%)
+    const A = head.agg || {}, thr = rim ? (A.thr_rim ?? 0.1) : (A.thr || 0.5);
     if (p[0] >= thr) return { verdict: "good", transition: false };
     return { verdict: p[1] >= p[2] ? "bad" : "over", transition: p[1] >= 0.3 && p[2] >= 0.3 };   // bad와 과밀이 비슷 → 과밀에서 분화로 넘어가는 중
   }
@@ -105,12 +106,12 @@
     const { pts0, step0 } = sample(meas.mask, meas.W, meas.H, W0, H0, head, maxAll);
     const probs = await classify(session, ort, head, pts0.map(([x, y]) => patch(gray, W0, H0, x, y, S)), S, onProgress);
     // 외곽 칸(조각의 콜로니 비율 < edge): 정상 콜로니 외곽 학습 자료가 부족해 따로 표시 (판정 지점 211개 중 외곽 good은 2개뿐)
-    const edgeCov = (head.agg && head.agg.edge) ?? 0.85;
-    const regions = pts0.map(([x, y, cv], i) => Object.assign({ x, y, p: probs[i], cov: cv, edge: cv < edgeCov }, judge(probs[i], head)));
+    const A = head.agg || {}, edgeCov = A.edge ?? 0, rimCov = A.rim ?? 0.6;   // edge: 판정에서 빼는 칸(지금은 없음), rim: 기준을 높이는 외곽 칸
+    const regions = pts0.map(([x, y, cv], i) => Object.assign({ x, y, p: probs[i], cov: cv, edge: cv < edgeCov, rim: cv < rimCov }, judge(probs[i], head, cv < rimCov)));
     return { regions, S, step0 };
   }
   // 사용자가 누른 자리 하나
-  async function at(session, ort, head, gray, W0, H0, umPerPx, x, y) {
+  async function at(session, ort, head, gray, W0, H0, umPerPx, x, y) {   // 누른 자리는 사용자가 직접 보는 곳이라 기본 기준(0.5)
     const S = Math.round(head.patch_um / umPerPx), p = (await classify(session, ort, head, [patch(gray, W0, H0, x, y, S)], S))[0];
     return Object.assign({ x, y, p }, judge(p, head));
   }
