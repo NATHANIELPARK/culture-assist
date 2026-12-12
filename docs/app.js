@@ -2,7 +2,7 @@
 "use strict";
 
 // ---------------- 설정 ----------------
-const APP_VERSION = "1.3.2";
+const APP_VERSION = "1.3.3";
 const ORT_VERSION = "1.29.0";
 const CDN = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
 const TIFF_LIBS = { pakoUrl: "https://cdn.jsdelivr.net/npm/pako@1.0.11/dist/pako_inflate.min.js", utifUrl: "https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js" };

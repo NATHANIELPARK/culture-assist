@@ -167,18 +167,24 @@
   }
 
   // ---------- 스케일 바 ----------
-  function findScaleBar(a, W, H) {          // a: 0~255. 사진 아래쪽 절반의 순검정/순백 가로 막대 → 길이(px)
+  function findBarWith(a, W, H, tol, rh) {
     const [lo, hi] = minMax(a); let best = null;
     for (const dark of [true, false]) {
       const m = new Uint8Array(a.length);
-      for (let i = 0; i < a.length; i++) m[i] = dark ? a[i] <= lo + 12 : a[i] >= hi - 12;
-      const o = openRect(m, W, H, 3, Math.max(20, Math.floor(W / 30))), L = label(o, W, H);
+      for (let i = 0; i < a.length; i++) m[i] = dark ? a[i] <= lo + tol : a[i] >= hi - tol;
+      const o = openRect(m, W, H, rh, Math.max(20, Math.floor(W / 30))), L = label(o, W, H);
       for (let i = 1; i <= L.n; i++) {
         const [y0, x0, y1, x1] = L.box[i], h = y1 - y0, w = x1 - x0;
-        if (h <= H * 0.02 && w >= 6 * h && y0 > H * 0.5 && (best === null || w > best)) best = w;
+        if (h <= H * 0.02 && w >= 6 * Math.max(h, 2) && y0 > H * 0.5 && (best === null || w > best)) best = w;
       }
     }
     return best;
+  }
+  // a: 0~255. 사진 아래쪽 절반의 순검정/순백 가로 막대 → 길이(px).
+  // 1) 기본: 3px 이상 두께, 최대·최소 밝기 ±12  2) JPG 압축으로 막대 가장자리가 번진 경우 ±30  3) 1~2px 얇은 막대(구형 카메라).
+  // 앞 단계에서 찾으면 그 값을 쓴다 (±30을 처음부터 쓰면 밝은 배경을 막대로 잡는 경우가 있어 기본 단계 다음에만 시도).
+  function findScaleBar(a, W, H) {
+    return findBarWith(a, W, H, 12, 3) ?? findBarWith(a, W, H, 30, 3) ?? findBarWith(a, W, H, 12, 1);
   }
   function scalebarZone(g8, W, H) {        // 측정에서 뺄 스케일 바와 글자 영역
     const zone = new Uint8Array(g8.length), pl = percentile(g8, 0.01) + 12, ph = percentile(g8, 99.99) - 12;
