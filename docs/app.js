@@ -2,7 +2,7 @@
 "use strict";
 
 // ---------------- 설정 ----------------
-const APP_VERSION = "1.3.3";
+const APP_VERSION = "1.4.0";
 const ORT_VERSION = "1.29.0";
 const CDN = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
 const TIFF_LIBS = { pakoUrl: "https://cdn.jsdelivr.net/npm/pako@1.0.11/dist/pako_inflate.min.js", utifUrl: "https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js" };
@@ -393,33 +393,53 @@ function renderPlan(a, seeded, day) {
 
 // ---------------- 측정 ----------------
 const state = { files: [], rows: [], done: false };
-let worker = null, ready = null, seq = 0;
+// 사진 여러 장을 동시에 처리: 작업 공간(worker)을 최대 4개까지 띄우고 사진을 나눠 맡긴다.
+// GitHub Pages는 한 작업 공간 안의 멀티스레드를 막기 때문에(교차 출처 격리 불가) 작업 공간 수로 속도를 낸다.
+// 휴대폰은 메모리가 작아 2개까지만. window.POOL_N으로 강제할 수 있다(시험용).
+const POOL_MAX = window.POOL_N || Math.max(1, Math.min(matchMedia("(pointer: coarse)").matches ? 2 : 4, Math.floor((navigator.hardwareConcurrency || 2) / 2)));
+const pool = [];                 // 작업 공간 Promise 목록
+let seq = 0;
 const pending = new Map();
-function engine() {
-  if (ready) return ready;
-  worker = new Worker("worker.js");
-  worker.onmessage = (e) => {
-    const m = e.data;
-    if (m.type === "ready") { pending.get("init")(); return; }
-    if (m.type === "step") { const r = state.rows.find((x) => x.id === m.id); if (r) { r.stepName = m.step; } return; }
-    const p = pending.get(m.id); if (p) { pending.delete(m.id); p(m); }
-  };
-  ready = new Promise((res) => { pending.set("init", res); worker.postMessage({ type: "init", cfg: Object.assign({ modelUrl: new URL("colony_unet.onnx", location.href).href, stateModelUrl: new URL("cellstate_backbone.onnx", location.href).href, stateHeadUrl: new URL("cellstate_head.json", location.href).href }, ENGINE) }); });
-  return ready;
+function spawn() {
+  return new Promise((resolve) => {
+    const w = new Worker("worker.js"); w.load = 0;
+    w.onmessage = (e) => {
+      const m = e.data;
+      if (m.type === "ready") { resolve(w); return; }
+      if (m.type === "step") { const r = state.rows.find((x) => x.id === m.id); if (r) { r.stepName = m.step; } return; }
+      const p = pending.get(m.id); if (p) { pending.delete(m.id); w.load--; p(m); }
+    };
+    w.postMessage({ type: "init", cfg: Object.assign({ modelUrl: new URL("colony_unet.onnx", location.href).href, stateModelUrl: new URL("cellstate_backbone.onnx", location.href).href, stateHeadUrl: new URL("cellstate_head.json", location.href).href }, ENGINE) });
+  });
 }
-const ask = (msg) => new Promise((res) => { const id = ++seq; pending.set(id, res); worker.postMessage(Object.assign({ id }, msg)); });
+function engine(n = 1) {
+  n = Math.min(POOL_MAX, Math.max(1, n));
+  while (pool.length < n) pool.push(spawn());
+  return Promise.all(pool);
+}
+async function ask(msg) {
+  const ws = await engine();
+  const w = ws.reduce((a, b) => (a.load <= b.load ? a : b));   // 일이 가장 적은 작업 공간에 맡김
+  return new Promise((res) => { const id = ++seq; w.load++; pending.set(id, res); w.postMessage(Object.assign({ id }, msg)); });
+}
 
 async function run() {
   if (!state.files.length) { $("#status").textContent = t("noFiles"); return; }
   const c = readCfg(); if (!c) return; cfg = c; saveCfg(cfg);
   $("#run").disabled = true; $("#status").textContent = t("loading");
-  await engine();
+  await engine(state.files.length);
   state.rows = state.files.map((f, i) => ({ id: "r" + i, file: f, name: f.name, mag: magFromName(f.name) || 4, day: dayFromName(f.name) }));
   state.done = false; planDirty = false; renderResults();
-  for (const r of state.rows) {
-    $("#status").textContent = `${t("running")} ${state.rows.indexOf(r) + 1}/${state.rows.length}`;
-    await runRow(r);
-  }
+  const total = state.rows.length; let next = 0, finished = 0;
+  $("#status").textContent = `${t("running")} 0/${total}`;
+  const runner = async () => {
+    while (next < total) {
+      const r = state.rows[next++];
+      await runRow(r);
+      $("#status").textContent = `${t("running")} ${++finished}/${total}`;
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(POOL_MAX, total) }, runner));
   state.done = true; $("#status").textContent = ""; $("#run").disabled = false; renderResults();
 }
 // 사진 한 장: 배율에 맞는 스케일로 µm/px를 정하고, 4X는 면적 비율, 10X는 면적 + 콜로니별 세포 상태
