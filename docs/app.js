@@ -2,7 +2,7 @@
 "use strict";
 
 // ---------------- 설정 ----------------
-const APP_VERSION = "1.4.0";
+const APP_VERSION = "1.4.1";
 const ORT_VERSION = "1.29.0";
 const CDN = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
 const TIFF_LIBS = { pakoUrl: "https://cdn.jsdelivr.net/npm/pako@1.0.11/dist/pako_inflate.min.js", utifUrl: "https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js" };
@@ -395,8 +395,8 @@ function renderPlan(a, seeded, day) {
 const state = { files: [], rows: [], done: false };
 // 사진 여러 장을 동시에 처리: 작업 공간(worker)을 최대 4개까지 띄우고 사진을 나눠 맡긴다.
 // GitHub Pages는 한 작업 공간 안의 멀티스레드를 막기 때문에(교차 출처 격리 불가) 작업 공간 수로 속도를 낸다.
-// 휴대폰은 메모리가 작아 2개까지만. window.POOL_N으로 강제할 수 있다(시험용).
-const POOL_MAX = window.POOL_N || Math.max(1, Math.min(matchMedia("(pointer: coarse)").matches ? 2 : 4, Math.floor((navigator.hardwareConcurrency || 2) / 2)));
+// 휴대폰은 1개만 (2개를 띄우면 메모리 사용이 약 2배로 늘어 탭이 꺼질 위험, 2026-12-13 측정). window.POOL_N으로 강제할 수 있다(시험용).
+const POOL_MAX = window.POOL_N || Math.max(1, Math.min(matchMedia("(pointer: coarse)").matches ? 1 : 4, Math.floor((navigator.hardwareConcurrency || 2) / 2)));
 const pool = [];                 // 작업 공간 Promise 목록
 let seq = 0;
 const pending = new Map();
