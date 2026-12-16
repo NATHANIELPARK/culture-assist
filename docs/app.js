@@ -2,7 +2,7 @@
 "use strict";
 
 // ---------------- 설정 ----------------
-const APP_VERSION = "1.4.1";
+const APP_VERSION = "1.5.0";
 const ORT_VERSION = "1.29.0";
 const CDN = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
 const TIFF_LIBS = { pakoUrl: "https://cdn.jsdelivr.net/npm/pako@1.0.11/dist/pako_inflate.min.js", utifUrl: "https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js" };
@@ -342,15 +342,17 @@ function drawChart(el, rows, anchor, c) {
   const x = (d) => L + (d - d0) / Math.max(d1 - d0, 1) * (W - L - R), y = (v) => Tp + (1 - v) * (H - Tp - B);
   const up = days.map((r) => `${x(r.d).toFixed(1)},${y(r.pred[1]).toFixed(1)}`), lo = days.map((r) => `${x(r.d).toFixed(1)},${y(r.pred[0]).toFixed(1)}`).reverse();
   let s = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" aria-label="${t("planTitle")}">`;
-  s += `<rect x="${L}" y="${y(c.target_high)}" width="${W - L - R}" height="${y(c.target_low) - y(c.target_high)}" fill="var(--soft)"/>`;
+  s += `<rect class="band" x="${L}" y="${y(c.target_high)}" width="${W - L - R}" height="${y(c.target_low) - y(c.target_high)}" fill="var(--soft)"/>`;
   for (let v = 0; v <= 1.0001; v += 0.2) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${Math.round(v * 100)}</text>`;
   for (let d = d0; d <= d1; d++) s += `<text x="${x(d)}" y="${H - B + 16}" text-anchor="middle">D${d}</text>`;
   if (days.length > 1) {
-    s += `<polygon points="${up.concat(lo).join(" ")}" fill="var(--accent)" fill-opacity="0.22"/>`;
-    s += `<polyline points="${days.map((r) => `${x(r.d).toFixed(1)},${y(r.pred[2]).toFixed(1)}`).join(" ")}" fill="none" stroke="var(--accent)" stroke-width="2"/>`;
+    s += `<polygon class="rng" points="${up.concat(lo).join(" ")}" fill="var(--accent)" fill-opacity="0.14"/>`;
+    s += `<polyline points="${days.map((r) => `${x(r.d).toFixed(1)},${y(r.pred[2]).toFixed(1)}`).join(" ")}" class="ln" pathLength="1" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
   }
-  if (anchor.day >= d0 && anchor.day <= d1) s += `<circle cx="${x(anchor.day)}" cy="${y(anchor.conf)}" r="5" fill="var(--panel)" stroke="var(--ink)" stroke-width="2"/>`;
+  if (anchor.day >= d0 && anchor.day <= d1) s += `<circle class="pt" cx="${x(anchor.day)}" cy="${y(anchor.conf)}" r="5" fill="var(--panel)" stroke="var(--ink)" stroke-width="2"/>`;
   s += `<text x="${L}" y="${H - 4}">${t("ch_x")} · ${t("ch_y")} · ▨ ${t("ch_band")} · ▭ ${t("ch_range")} · ○ ${t("ch_meas")}</text></svg>`;
+  const sig = JSON.stringify([days.map((r) => r.pred.map((v) => +v.toFixed(3))), anchor.day, +anchor.conf.toFixed(3)]);   // 같은 값이면 다시 움직이지 않음
+  el.classList.toggle("anim", sig !== el.dataset.sig); el.dataset.sig = sig;
   el.innerHTML = s;
 }
 let planDirty = false;
