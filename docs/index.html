@@ -111,23 +111,31 @@ td.cs { font-size: 13px; white-space: normal; }
 .chart.anim .err { animation: fade .3s ease-out both; animation-delay: calc(.5s + var(--i) * 45ms); }
 @media (prefers-reduced-motion: reduce) { .chart.anim * { animation: none !important; } .chart.anim .ln { stroke-dasharray: none; } }
 @media print { .chart.anim * { animation: none !important; } .chart.anim .ln { stroke-dasharray: none; } }
+
+/* 도움말·의견 보내기는 버튼 뒤로 */
+.top { display: flex; align-items: flex-start; gap: 4px; flex-wrap: wrap; } .top > :first-child { margin-right: auto; }
+.top button.txt { border: none; background: none; text-decoration: underline; text-underline-offset: 3px; padding: 4px 8px; }
+dialog.sheet { border: 1px solid var(--ink); border-radius: 0; background: var(--bg); color: var(--ink); padding: 22px 26px; width: min(640px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 48px); }
+dialog.sheet::backdrop { background: rgba(0,0,0,.45); }
+dialog.sheet .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; } dialog.sheet .head h2 { margin: 0; font-size: 16px; }
+dialog.sheet p, dialog.sheet li { font-size: 14.5px; line-height: 1.7; max-width: 64ch; } dialog.sheet ul { margin: 4px 0; padding-left: 18px; } dialog.sheet li { margin: 4px 0; }
+dialog.sheet textarea { width: 100%; font: inherit; }
+.printonly { display: none; } @media print { .printonly { display: block; } dialog.sheet { display: none !important; } }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header>
+  <header class="top">
     <div>
       <h1 data-t="title">iPSC 면적 비율 점검</h1>
       <p class="tag" data-t="tagline"></p>
     </div>
+    <button id="helpBtn" class="txt" type="button" data-t="helpBtn"></button>
+    <button id="fbBtn" class="txt" type="button" data-t="send"></button>
     <button id="lang" type="button">English</button>
   </header>
 
   <p class="privacy" data-t="privacy"></p>
-  <details class="scope">
-    <summary data-t="scopeTitle"></summary>
-    <ul><li data-t="scope1"></li><li data-t="scope2"></li><li data-t="scope3"></li><li data-t="scope4"></li><li data-t="scope5"></li><li data-t="scope6"></li></ul>
-  </details>
 
   <section class="card">
     <h2><span data-t="step1"></span><span id="count" class="count"></span></h2>
@@ -229,16 +237,6 @@ td.cs { font-size: 13px; white-space: normal; }
       </div>
     </div>
 
-    <h2 style="margin-top:22px" data-t="feedbackTitle"></h2>
-    <p class="help" data-t="feedbackHelp"></p>
-    <div class="grid">
-      <label class="f"><span data-t="microscope"></span><input id="fbMic" type="text"></label>
-      <label class="f"><span data-t="objective"></span><select id="fbObj"><option>4X</option><option>10X</option><option>other</option></select></label>
-      <label class="f"><span data-t="cell"></span><input id="fbCell" type="text"></label>
-    </div>
-    <label class="f" style="margin-top:12px"><span data-t="comment"></span><textarea id="fbCom" rows="3"></textarea></label>
-    <label class="radio" style="margin-top:10px"><input id="consent" type="checkbox"> <span data-t="consent"></span></label>
-    <div class="actions"><button id="send" type="button" class="primary" disabled data-t="send"></button><button id="copyFb" type="button" data-t="copy"></button><span class="small" data-t="sendNote"></span></div>
   </section>
 
   <footer>
@@ -247,6 +245,22 @@ td.cs { font-size: 13px; white-space: normal; }
   </footer>
 </div>
 
+<dialog id="helpDlg" class="sheet">
+  <div class="head"><h2 data-t="scopeTitle"></h2><button data-close type="button" class="txt" style="border:none;background:none;text-decoration:underline" data-t="closeBtn"></button></div>
+  <ul><li data-t="scope1"></li><li data-t="scope2"></li><li data-t="scope3"></li><li data-t="scope4"></li><li data-t="scope5"></li><li data-t="scope6"></li></ul>
+</dialog>
+<dialog id="fbDlg" class="sheet">
+  <div class="head"><h2 data-t="feedbackTitle"></h2><button data-close type="button" class="txt" style="border:none;background:none;text-decoration:underline" data-t="closeBtn"></button></div>
+  <p class="help" data-t="feedbackHelp"></p>
+    <div class="grid">
+      <label class="f"><span data-t="microscope"></span><input id="fbMic" type="text"></label>
+      <label class="f"><span data-t="objective"></span><select id="fbObj"><option>4X</option><option>10X</option><option>other</option></select></label>
+      <label class="f"><span data-t="cell"></span><input id="fbCell" type="text"></label>
+    </div>
+    <label class="f" style="margin-top:12px"><span data-t="comment"></span><textarea id="fbCom" rows="3"></textarea></label>
+    <label class="radio" style="margin-top:10px"><input id="consent" type="checkbox"> <span data-t="consent"></span></label>
+    <div class="actions"><button id="send" type="button" class="primary" disabled data-t="send"></button><button id="copyFb" type="button" data-t="copy"></button><span class="small" data-t="sendNote"></span></div>
+</dialog>
 <dialog id="viewer"><div class="actions" style="justify-content:space-between;margin:0 0 8px"><span><span id="bigName" class="small"></span><br><span id="bigPoint" class="small"></span></span><button id="close" type="button">✕</button></div><canvas id="big"></canvas></dialog>
 <script src="app.js"></script>
 <!-- 방문 수 집계(GoatCounter): 쿠키 없음. 방문한 페이지 주소·유입 경로만 보내며 사진과 측정값은 보내지 않는다. -->

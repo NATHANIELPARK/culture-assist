@@ -2,7 +2,7 @@
 "use strict";
 
 // ---------------- 설정 ----------------
-const APP_VERSION = "1.5.0";
+const APP_VERSION = "1.5.1";
 const ORT_VERSION = "1.29.0";
 const CDN = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
 const TIFF_LIBS = { pakoUrl: "https://cdn.jsdelivr.net/npm/pako@1.0.11/dist/pako_inflate.min.js", utifUrl: "https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js" };
@@ -32,7 +32,7 @@ const T = {
     title: "iPSC 면적 비율 점검",
     tagline: "계대일 위상차 사진에서 콜로니 면적 비율(confluency)을 재고, 파종 밀도(seeding density)를 제안합니다.",
     privacy: "사진은 이 브라우저 안에서만 처리됩니다. 어디에도 업로드되지 않습니다. 사이트 방문 수만 익명으로 셉니다(쿠키 없음, 사진·측정값과 무관).",
-    scopeTitle: "검증 범위와 한계",
+    scopeTitle: "검증 범위와 한계", helpBtn: "검증 범위", closeBtn: "닫기",
     scope1: "연구용입니다. GMP 출하 판정이나 임상 결정에 쓰지 마세요.",
     scope2: "검증 범위: 인간 iPSC, single cell culture, 4X 위상차, 계대일(D6–D7), 한 실험실의 사진.",
     scope3: "연구자 판단 대비 평균 오차 4.4 pt, 최대 12.2 pt (사전에 나눠 둔 사진 12장). 연구자 판단 자체도 사람마다 다릅니다.",
@@ -128,7 +128,7 @@ const T = {
     title: "iPSC Confluency Check",
     tagline: "Measures colony confluency on passage-day phase-contrast images and suggests the next seeding density.",
     privacy: "Images are processed only inside this browser and are never uploaded. Only an anonymous page-visit count is recorded (no cookies; unrelated to your images or results).",
-    scopeTitle: "Validated scope and limits",
+    scopeTitle: "Validated scope and limits", helpBtn: "Scope & limits", closeBtn: "Close",
     scope1: "Research use only. Do not use for GMP release or clinical decisions.",
     scope2: "Validated on: human iPSC, single-cell culture, 4X phase contrast, passage day (D6–D7), images from one lab.",
     scope3: "Mean error 4.4 pt (max 12.2 pt) against a researcher's visual estimate on 12 held-out images. Visual estimates also differ between people.",
@@ -678,3 +678,9 @@ document.addEventListener("DOMContentLoaded", () => {
   $("#big").addEventListener("click", viewClick);
   if (new URLSearchParams(location.search).has("lang")) { lang = new URLSearchParams(location.search).get("lang") === "en" ? "en" : "ko"; applyLang(); }
 });
+
+// 도움말·의견 보내기 대화창
+const openDlg = (id) => { const d = document.querySelector(id); if (d.showModal) d.showModal(); else d.setAttribute("open", ""); };
+document.querySelectorAll("dialog.sheet").forEach((d) => d.addEventListener("click", (e) => { if (e.target === d || e.target.closest("[data-close]")) d.close ? d.close() : d.removeAttribute("open"); }));
+document.querySelector("#helpBtn").onclick = () => openDlg("#helpDlg");
+document.querySelector("#fbBtn").onclick = () => openDlg("#fbDlg");
