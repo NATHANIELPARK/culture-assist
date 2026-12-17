@@ -121,6 +121,11 @@ dialog.sheet .head { display: flex; align-items: center; justify-content: space-
 dialog.sheet p, dialog.sheet li { font-size: 14.5px; line-height: 1.7; max-width: 64ch; } dialog.sheet ul { margin: 4px 0; padding-left: 18px; } dialog.sheet li { margin: 4px 0; }
 dialog.sheet textarea { width: 100%; font: inherit; }
 .printonly { display: none; } @media print { .printonly { display: block; } dialog.sheet { display: none !important; } }
+
+/* 접근성: 파일 입력은 화면에서만 숨겨 키보드로 닿게 하고, 터치 화면에서는 누르는 곳을 44px 이상으로 */
+input.vh { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip-path: inset(50%); border: 0; padding: 0; }
+.drop:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
+@media (pointer: coarse) { button, select, input:not([type=checkbox]):not([type=radio]):not(.vh), summary { min-height: 44px; } summary { display: flex; align-items: center; } input[type=checkbox], input[type=radio] { width: 20px; height: 20px; } }
 </style>
 </head>
 <body>
@@ -137,6 +142,7 @@ dialog.sheet textarea { width: 100%; font: inherit; }
 
   <p class="privacy" data-t="privacy"></p>
 
+  <main>
   <section class="card">
     <h2><span data-t="step1"></span><span id="count" class="count"></span></h2>
     <p class="help" data-t="step1Help"></p>
@@ -238,6 +244,8 @@ dialog.sheet textarea { width: 100%; font: inherit; }
     </div>
 
   </section>
+
+  </main>
 
   <footer>
     <span data-t="footer"></span>
