@@ -147,7 +147,7 @@ https://nathanielpark.github.io/culture-assist/ 에서 계대일 점검(면적 �
 - clump culture는 유지 배양 사진이 없어 다루지 못했습니다. 일정표의 clump 예측은 single cell 모델을 빌린 참고값입니다.
 - 일정표가 내는 파종 밀도·계대일은 예측이며, 그대로 배양해 확인한 적이 없습니다.
 
-## Part 3: 자동화 프로토콜과 시뮬레이터 (2026-12-23 추가)
+## 자동화 프로토콜과 시뮬레이터 (시리즈 Part 5, 2026-12-23 추가)
 
 실제 자동화 기기(Opentrons Flex, Hamilton STAR)에 올릴 프로토콜을 쓰고, 그 코드로 돌렸을 때 생기는 문제를 화면으로 미리 보는 시뮬레이터를 [`automation/`](automation/README.md)에 추가했습니다. 기기 없이 만든 모의 실행입니다.
 

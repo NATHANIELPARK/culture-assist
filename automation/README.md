@@ -1,9 +1,9 @@
-# Part 3. 배양 자동화 프로토콜과 시뮬레이터
+# 배양 자동화 프로토콜과 시뮬레이터 (시리즈 Part 5)
 
 기존 배양 자동화 기기에 올릴 코드를 미리 써 보고, 그 코드로 돌렸을 때 생기는 문제를 **기기를 사기 전에** 화면으로 확인하는 도구입니다.
 
 - 화면: https://nathanielpark.github.io/culture-assist/automation/
-- 이어지는 작업: [colony-qc](https://github.com/NATHANIELPARK/colony-qc)(Part 1, 콜로니 이미지 판정) → [culture-assist](../README.md)(Part 2, 배양 판단 보조) → 이 폴더(Part 3)
+- 이어지는 작업: [colony-qc](https://github.com/NATHANIELPARK/colony-qc)(Part 1, 콜로니 판정) → [culture-assist](../README.md)(Part 2, 계대 판단) → [qpcr-assist](https://github.com/NATHANIELPARK/qpcr-assist)(Part 3, qPCR 판정) → [ipsc-workbench](https://github.com/NATHANIELPARK/ipsc-workbench)(Part 4, 배치 기록과 프로토콜 생성) → 이 폴더(Part 5, 프로토콜을 돌렸을 때의 문제를 미리 보기)
 
 **기기 없이 만든 모의 실행입니다. 실제 세포나 실제 기기로 검증한 결과가 아닙니다.**
 
